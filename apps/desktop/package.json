@@ -1,0 +1,11 @@
+{
+  "name": "drawnix-desktop",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Drawnix desktop shell",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "^38.4.0",
+    "electron-builder": "^26.0.12"
+  }
+}

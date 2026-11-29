@@ -7,6 +7,9 @@ export default defineConfig({
   root: __dirname,
   cacheDir: '../../node_modules/.vite/apps/web',
 
+  // 相对路径：Electron 用 file:// 加载、Android 用 https://localhost 加载，两者都需要
+  base: './',
+
   server: {
     port: 7200,
     host: 'localhost',

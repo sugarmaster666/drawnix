@@ -1,0 +1,45 @@
+{
+  "appId": "com.drawnix.desktop",
+  "productName": "Drawnix",
+  "copyright": "Copyright © 2024 Drawnix contributors",
+  "directories": {
+    "output": "../../dist/desktop",
+    "buildResources": "build"
+  },
+  "files": ["main.js", "preload.js", "package.json", "renderer/**/*"],
+  "extraResources": [],
+  "asar": true,
+  "asarUnpack": [],
+  "win": {
+    "target": [
+      { "target": "nsis", "arch": ["x64"] },
+      { "target": "portable", "arch": ["x64"] }
+    ],
+    "icon": "build/icon.png",
+    "artifactName": "Drawnix-${version}-${os}-${arch}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Drawnix",
+    "deleteAppDataOnUninstall": false
+  },
+  "portable": {
+    "artifactName": "Drawnix-${version}-portable.${ext}"
+  },
+  "mac": {
+    "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+    "category": "public.app-category.graphics-design",
+    "icon": "build/icon.icns"
+  },
+  "linux": {
+    "target": ["AppImage", "deb"],
+    "category": "Graphics",
+    "icon": "build/icons",
+    "executableName": "drawnix"
+  },
+  "publish": null
+}
