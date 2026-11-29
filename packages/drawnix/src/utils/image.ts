@@ -1,6 +1,7 @@
 import { getSelectedElements, PlaitBoard, toSvgData } from '@plait/core';
-import { base64ToBlob, boardToImage, download } from './common';
+import { base64ToBlob, boardToImage, download, EXPORT_STYLE_OPTIONS } from './common';
 import { fileOpen } from '../data/filesystem';
+import { getRootNodeName, sanitizeFileBaseName } from '../data/json';
 import { IMAGE_MIME_TYPES } from '../constants';
 import { insertImage } from '../data/image';
 import { getBackgroundColor } from './color';
@@ -85,8 +86,8 @@ const getSvgBlob = async (board: PlaitBoard, isTransparent: boolean, elements?: 
     padding: 20,
     ratio: 4,
     elements,
-    inlineStyleClassNames: '.plait-text-container',
-    styleNames: ['position'],
+    // 必须与 PNG 走同一套样式内联，否则导出的 SVG 里文字同样会偏移
+    ...EXPORT_STYLE_OPTIONS,
   });
   return new Blob([svgData], { type: CLIPBOARD_MIME_TYPES.svg });
 };
@@ -112,7 +113,7 @@ export const saveAsSvg = async (board: PlaitBoard) => {
     exportTransparent,
     selectedElements.length > 0 ? selectedElements : undefined
   );
-  const imageName = `drawnix-${new Date().getTime()}.svg`;
+  const imageName = `${getExportBaseName(board)}.svg`;
   await exportWithFeedback(board, () => download(blob, imageName));
 };
 
@@ -128,8 +129,20 @@ export const saveAsPng = async (board: PlaitBoard) => {
     reportExportFailure(board);
     return;
   }
-  const imageName = `drawnix-${new Date().getTime()}.png`;
+  const imageName = `${getExportBaseName(board)}.png`;
   await exportWithFeedback(board, () => download(imageBlob, imageName));
+};
+
+/**
+ * 导出图片的默认文件名：优先用根节点文字（`结果清单.png`），
+ * 没有可用文字时退回 `drawnix-<时间戳>`。
+ *
+ * 桌面端的系统保存对话框直接把这个名字填进「文件名」框，
+ * 原来是 `drawnix-1795921896020.png`，用户根本认不出是哪张图。
+ */
+const getExportBaseName = (board: PlaitBoard): string => {
+  const rootName = sanitizeFileBaseName(getRootNodeName(board), '');
+  return rootName || `drawnix-${new Date().getTime()}`;
 };
 
 /**

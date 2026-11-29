@@ -306,6 +306,66 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-bu
 | 数据模型类型 | 根是 `mind`，子节点是 `mind_child` | 用 `type.startsWith('mind')` |
 | 串行场景污染 | 场景 2 单独跑通过、串起来失败 | 每个场景用独立 page/context |
 | 环境变量 | `ELECTRON_RUN_AS_NODE=1` 让 Electron 退化成纯 Node | 启动前 `delete env.ELECTRON_RUN_AS_NODE` |
+| 导出的 PNG 坐标换算 | 用 `viewBox` 宽高算统一缩放，节点位置整体错位 | 上游把「含 padding 的 viewBox」塞进「不含 padding 的 canvas」，**横竖比例不相等**，要分别算 `scaleX/scaleY` |
+| 1 倍截图量不出亚像素 | `|上留白-下留白|` 恰好落在 1~2px 量化误差内，判定不稳 | 用 `deviceScaleFactor: 4`，与应用内 4 倍导出用同一把尺子 |
+| 文字几何用 DOM 量不准 | `Range` / `getBoundingClientRect` 返回**行盒**，换行后和字形框不一致 | 要「字形」就光栅化成 canvas 数深色像素的 bbox |
+
+## 六点五、导出图片的文字不居中（Windows 反馈，已修）
+
+**现象**：软件里显示正常，导出 PNG/SVG 后文字在节点框里整体**向下偏**；
+另存为的默认文件名是一串数字（`1795922226394.drawnix`）。
+
+### 根因：克隆 DOM 时丢了类选择器上的样式
+
+`@plait/core` 的 `toImage` / `toSvgData` 不是「重新画」，而是
+`cloneNode(true)` 克隆真实 SVG 再序列化。克隆体**脱离了样式表**，
+只剩①元素自带的内联样式 ②`inlineStyleClassNames` + `styleNames` 补的那部分。
+
+而 `.plait-text-container` 的字号/行高/min-height 全在
+`packages/react-text/src/styles/index.scss` 的类选择器里：
+
+```scss
+.plait-text-container { font-size: 14px; line-height: 20px; min-height: 20px; }
+.root .plait-text-container { font-size: 18px; line-height: 25px; min-height: 25px; }
+```
+
+历史代码只内联了 `position`，于是导出后容器退化成浏览器默认的
+`font-size: 16px` + `line-height: normal`：
+
+| 属性 | 应用内 | 导出后 |
+| --- | --- | --- |
+| font-size | 14px / 18px | **16px** |
+| line-height | 20px / 25px | **normal** |
+| min-height | 20px / 25px | **0px** |
+| font-family | 系统栈 | **"Times New Roman"** |
+
+行盒被更大的 strut 撑高、基线跟着下移，字形整体下沉。
+**像素实测**（4 倍导出）：子节点文字下偏 **2.13 用户单位 ≈ 8.5px**；
+补上 `font-size` 后回到 0.13，与软件内一致。
+
+逐属性消融结论（`font-size` 是主因，`line-height` 次之）：
+`font-size` → 0.13u、`line-height` → 1.13u、`min-height` 单改 → 2.13u（无效）。
+
+### 修法
+
+`utils/common.ts` 导出 `EXPORT_STYLE_OPTIONS`（`inlineStyleClassNames` +
+完整的 `TEXT_CONTAINER_STYLE_NAMES`），**PNG 和 SVG 两条路径共用同一份**。
+只改 `boardToImage` 不改 `getSvgBlob` 的话，SVG 依然是歪的。
+
+> 顺带发现原配置 `.extend,.emojis,.text` 配的是 `styleNames: undefined`，
+> 上游 `(styleNames || [])` 是空数组——**这条配置从来没生效过**，属于死配置。
+
+### 文件名：两个地方都要改
+
+- `.drawnix` 另存为：`data/json.ts` 的 `getRootNodeName()`
+- **导出图片**：`utils/image.ts` 里原本硬编码 `drawnix-${Date.now()}`，
+  只修前者的话导出的 PNG/SVG 还是时间戳。统一走 `getExportBaseName()`
+
+### 为什么"在软件里显示正常"不代表导出也正常
+
+这是最容易误判的地方：画布里的文字复用的是**样式表**，
+导出复用的是**克隆体 + 内联样式**。两者是两条渲染路径。
+判断导出是否正确，必须真的把产物打开看，或在测试里光栅化后数像素。
 
 ## 七、格式检查的既有问题
 

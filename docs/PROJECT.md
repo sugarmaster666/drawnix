@@ -261,6 +261,9 @@ Nx workspace，但只用最基础的能力（无 remote cache、无 cloud）。
 | --- | --- | --- | --- |
 | `desktop-smoke.js` | 桌面安全边界 + IPC | 检查 `require`/`process` 不可用、文件真实写入 | 见下 |
 | `desktop-export-smoke.js` | 画图 → 菜单导出 PNG | 检查 PNG magic number、文件大小 | 见下 |
+| `desktop-export-align-verify.js` | 导出图文字竖直对齐 | 光栅化数像素 bbox，比对软件内 vs 导出 PNG/SVG | :4401 静态服务 |
+| `desktop-save-name-verify.js` | 另存为/导出的默认文件名 | 检查主进程收到的 `defaultPath` | 见下 |
+| `packaged-verify.js` | **打包后的 exe** 端到端 | 同上两套断言，跑在 `dist/desktop/win-unpacked` | 需先打包 |
 | `mobile-verify.js` | 移动端布局 + 节点操作 | 检查 DOM 几何位置、节点数变化 | :4401 静态服务 |
 | `mobile-keyboard-verify.js` | 移动端输入法唤起 | 检查调用时机间隔 | :4401 静态服务 |
 | `mobile-keyboard-layout-verify.js` | 键盘弹出时三条避让 | 注入键盘高度后查 DOM 几何 | :4401 静态服务 |

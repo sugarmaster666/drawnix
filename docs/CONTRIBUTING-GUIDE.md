@@ -59,9 +59,12 @@
 
 **默认文件名**取思维导图的根节点文字，不再是时间戳。
 
-- 取值：`data/json.ts` 的 `getRootNodeName(board)`（递归读 `data.topic` 的纯文本）
+- 取值：`data/json.ts` 的 `getRootNodeName(board)`（递归读 `data.topic` 的纯文本；
+  画布上没有思维导图时退回其他带文字的元素，最后才退回时间戳）
 - 清洗：`sanitizeFileBaseName()`（替换 `\ / : * ? " < > |`、压缩空白、截断 60 字）
-- 落点：`saveAsJSON` / `saveJSON` 的默认 `name` 参数
+- 落点：`saveAsJSON` / `saveJSON` 的默认 `name` 参数；
+  **导出图片**（`utils/image.ts` 的 `getExportBaseName`）也用同一套，
+  否则导出的 PNG/SVG 还是 `drawnix-1795921896020.png`
 
 **改名交互**：只有 Capacitor 宿主会先弹 `components/save-as-dialog`。
 桌面端和浏览器有系统级保存对话框可以改名，**不应该**多这一层——加之前先想清楚宿主差异。
@@ -70,6 +73,7 @@
 无法指定落盘文件名，必须在写缓存目录时就定死。
 
 验证：`node scripts/mobile-save-as-verify.js`
+`node scripts/desktop-save-name-verify.js`（断言主进程真正传给 dialog 的 `defaultPath`）
 
 ## 改文件打开/保存
 
@@ -88,7 +92,22 @@
 失败时要有用户可见提示（`reportExportFailure` 已实现），不要静默吞掉——
 原生壳里 IO 真的会失败（权限、磁盘、用户取消）。
 
+### ⚠️ 导出时文字样式必须手动内联
+
+`toImage` / `toSvgData` 是**克隆真实 DOM 再序列化**，克隆体离开样式表，
+只剩「元素自带的内联样式」+ `inlineStyleClassNames` 里补的那部分。
+
+`.plait-text-container` 的字号/行高/min-height 全写在
+`react-text/styles/index.scss` 的类选择器里，**不补就会退化成
+`16px` + `line-height: normal`**，行盒被 strut 撑高、基线随之下移，
+于是「软件里显示正常，导出的图片文字整体下偏」。实测子节点下偏 2.13 用户单位。
+
+所以 `utils/common.ts` 的 `EXPORT_STYLE_OPTIONS` 必须同时给 PNG 和 SVG 用，
+`styleNames` 要覆盖 `font-size / font-family / line-height / min-height / color / text-align`。
+新增依赖类选择器的文字样式时，记得同步加进 `TEXT_CONTAINER_STYLE_NAMES`。
+
 验证：`node scripts/desktop-export-smoke.js`（会检查 PNG magic number）
+`node scripts/desktop-export-align-verify.js`（像素级比对软件内 vs 导出的文字竖直位置）
 
 ## 加语言
 

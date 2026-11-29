@@ -58,6 +58,9 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
    ```bash
    node scripts/desktop-smoke.js          # 桌面安全边界 9 项
    node scripts/desktop-export-smoke.js   # 导出 PNG 端到端 5 项
+   node scripts/desktop-export-align-verify.js # 导出图文字竖直对齐 8 项
+   node scripts/desktop-save-name-verify.js    # 另存为/导出默认文件名 5 项
+   node scripts/packaged-verify.js        # 打包后的 exe 端到端（需先打包）
    node scripts/mobile-verify.js          # 移动端布局，16 项（视分支 15–17）
    node scripts/mobile-keyboard-verify.js # 移动端键盘唤起 6 项
    node scripts/mobile-keyboard-layout-verify.js # 键盘遮挡避让 13 项

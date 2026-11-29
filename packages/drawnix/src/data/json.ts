@@ -40,26 +40,35 @@ const collectText = (node: unknown): string => {
 };
 
 /**
- * 用思维导图的根节点文字做默认文件名。
+ * 从画布里挑一个能当文件名的文字。
  *
- * 为什么：原来是 `Date.now()` 时间戳，另存为出来是一串 `1795882019759.drawnix`，
- * 在系统分享面板里完全看不出是哪个文件（见用户反馈截图）。
- *
- * 优先读 `data.topic`（思维导图节点的文本结构），
- * 读不到就退回时间戳，保证任何情况下都有合法文件名。
+ * 优先思维导图的根节点（`data.topic` 是 slate 段落结构，要递归取纯文本）；
+ * 画布上没有思维导图时，退回其他带文字的元素 —— 用户画的是流程图/文本时
+ * 一样希望文件名有意义，而不是一串时间戳。
  */
 export const getRootNodeName = (board: PlaitBoard): string => {
-  const roots = board.children.filter((element) => {
-    const type = (element as { type?: string }).type;
-    return type === 'mind' || type === 'mindmap';
-  });
-  for (const root of roots) {
-    const topic = (root as { data?: { topic?: unknown } }).data?.topic;
-    const text = collectText(topic).trim();
+  const elements = (board.children ?? []) as Array<{
+    type?: string;
+    text?: unknown;
+    data?: { topic?: unknown; text?: unknown };
+  }>;
+
+  const mindRoots = elements.filter((e) => e.type === 'mind' || e.type === 'mindmap');
+  for (const root of mindRoots) {
+    const text = collectText(root.data?.topic).trim();
     if (text) {
       return text;
     }
   }
+
+  // 非思维导图：图形/文本元素的文字通常在 `data.text` 或顶层 `text`
+  for (const element of elements) {
+    const text = (collectText(element.data?.text) || collectText(element.text)).trim();
+    if (text) {
+      return text;
+    }
+  }
+
   return getDefaultName();
 };
 
