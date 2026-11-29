@@ -72,6 +72,9 @@ const viTranslations: Translations = {
   'general.copyToClipboard.svg': 'SVG',
   'general.copyToClipboard.png': 'PNG',
   'general.copyToClipboard.transparent': 'Nền trong suốt',
+  'general.addChildNode': 'Thêm nút con',
+  'general.addSiblingNode': 'Thêm nút ngang cấp',
+  'general.mindShortcuts': 'Thao tác nút',
   'toast.copyToClipboard.svg': 'Đã sao chép các mục đã chọn dưới dạng SVG vào bộ nhớ tạm',
   'toast.copyToClipboard.png': 'Đã sao chép các mục đã chọn dưới dạng PNG vào bộ nhớ tạm',
   'toast.copyToClipboard.mode.transparent': '(Nền trong suốt)',
@@ -122,6 +125,13 @@ const viTranslations: Translations = {
   'cleanConfirm.cancel': 'Hủy',
   'cleanConfirm.ok': 'Đồng ý',
 
+  // Save-as dialog
+  'saveAs.title': 'Lưu thành',
+  'saveAs.fileName': 'Tên tệp',
+  'saveAs.fileNamePlaceholder': 'Nhập tên tệp',
+  'saveAs.cancel': 'Hủy',
+  'saveAs.ok': 'Lưu',
+
   // Link popup items
   'popupLink.delLink': 'Xóa liên kết',
 
@@ -132,6 +142,7 @@ const viTranslations: Translations = {
   'popupToolbar.link': 'Chèn liên kết',
   'popupToolbar.stroke': 'Đường viền',
   'popupToolbar.opacity': 'Độ trong suốt',
+  'popupToolbar.editText': 'Sửa văn bản',
 
   // Text placeholders
   'textPlaceholders.link': 'Liên kết',
@@ -184,6 +195,7 @@ const viTranslations: Translations = {
   'tutorial.appToolbar': 'Xuất, cài đặt ngôn ngữ, ...',
   'tutorial.creationToolbar': 'Chọn một công cụ để bắt đầu sáng tạo',
   'tutorial.themeDescription': 'Chuyển đổi giữa chế độ sáng và tối',
+  'toast.exportImage.failed': 'Xuất ảnh thất bại',
 };
 
 export default viTranslations;

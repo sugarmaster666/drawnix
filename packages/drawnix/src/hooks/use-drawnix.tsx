@@ -78,6 +78,8 @@ export type DrawnixState = {
   fileHandle: DrawnixFileHandle;
   openDialogType: DialogType | null;
   openCleanConfirm: boolean;
+  /** 「另存为」文件名确认框（仅 Capacitor 宿主使用，见 components/save-as-dialog） */
+  openSaveAs: boolean;
   copyTransparent: boolean;
   exportTransparent: boolean;
   linkState?: LinkState | null;

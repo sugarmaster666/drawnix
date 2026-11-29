@@ -72,6 +72,9 @@ const zhTranslations: Translations = {
   'general.copyToClipboard.svg': 'SVG',
   'general.copyToClipboard.png': 'PNG',
   'general.copyToClipboard.transparent': '透明背景',
+  'general.addChildNode': '添加子节点',
+  'general.addSiblingNode': '添加同级节点',
+  'general.mindShortcuts': '节点操作',
   'toast.copyToClipboard.svg': '已将所选项作为 SVG 复制到剪贴板',
   'toast.copyToClipboard.png': '已将所选项作为 PNG 复制到剪贴板',
   'toast.copyToClipboard.mode.transparent': '（透明背景）',
@@ -122,6 +125,13 @@ const zhTranslations: Translations = {
   'cleanConfirm.cancel': '取消',
   'cleanConfirm.ok': '确认',
 
+  // Save-as dialog
+  'saveAs.title': '另存为',
+  'saveAs.fileName': '文件名',
+  'saveAs.fileNamePlaceholder': '输入文件名',
+  'saveAs.cancel': '取消',
+  'saveAs.ok': '保存',
+
   // Link popup items
   'popupLink.delLink': '移除连结',
 
@@ -132,6 +142,7 @@ const zhTranslations: Translations = {
   'popupToolbar.link': '链接',
   'popupToolbar.stroke': '边框',
   'popupToolbar.opacity': '不透明度',
+  'popupToolbar.editText': '编辑文字',
 
   // Text placeholders
   'textPlaceholders.link': '链接',
@@ -183,6 +194,7 @@ const zhTranslations: Translations = {
   'tutorial.appToolbar': '导出，语言设置，...',
   'tutorial.creationToolbar': '选择一个工具开始你的创作',
   'tutorial.themeDescription': '在明亮和黑暗主题之间切换',
+  'toast.exportImage.failed': '导出图片失败',
 };
 
 export default zhTranslations;

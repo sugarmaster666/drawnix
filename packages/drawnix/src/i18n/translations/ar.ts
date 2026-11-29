@@ -78,6 +78,9 @@ const arTranslations: Translations = {
   'general.copyToClipboard.svg': 'SVG',
   'general.copyToClipboard.png': 'PNG',
   'general.copyToClipboard.transparent': 'خلفية شفافة',
+  'general.addChildNode': 'إضافة عقدة فرعية',
+  'general.addSiblingNode': 'إضافة عقدة شقيقة',
+  'general.mindShortcuts': 'إجراءات العقدة',
   'toast.copyToClipboard.svg': 'تم نسخ العناصر المحددة كـ SVG إلى الحافظة',
   'toast.copyToClipboard.png': 'تم نسخ العناصر المحددة كـ PNG إلى الحافظة',
   'toast.copyToClipboard.mode.transparent': '(خلفية شفافة)',
@@ -121,6 +124,13 @@ const arTranslations: Translations = {
   'cleanConfirm.cancel': 'إلغاء',
   'cleanConfirm.ok': 'موافق',
 
+  // Save-as dialog
+  'saveAs.title': 'حفظ باسم',
+  'saveAs.fileName': 'اسم الملف',
+  'saveAs.fileNamePlaceholder': 'أدخل اسم الملف',
+  'saveAs.cancel': 'إلغاء',
+  'saveAs.ok': 'حفظ',
+
   // Link popup items
   'popupLink.delLink': 'حذف الرابط',
 
@@ -131,6 +141,7 @@ const arTranslations: Translations = {
   'popupToolbar.link': 'إدراج رابط',
   'popupToolbar.stroke': 'الحد',
   'popupToolbar.opacity': 'مستوى شفافية',
+  'popupToolbar.editText': 'تعديل النص',
 
   // Text placeholders
   'textPlaceholders.link': 'رابط',
@@ -184,6 +195,7 @@ const arTranslations: Translations = {
   'tutorial.appToolbar': 'تصدير، إعدادات اللغة، ...',
   'tutorial.creationToolbar': 'اختر أداة لبدء الإنشاء',
   'tutorial.themeDescription': 'التبديل بين السمة الفاتحة والداكنة',
+  'toast.exportImage.failed': 'فشل تصدير الصورة',
 };
 
 export default arTranslations;

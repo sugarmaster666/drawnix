@@ -15,7 +15,7 @@ import {
 } from '@plait/core';
 import { useEffect, useRef, useState } from 'react';
 import { useBoard } from '@plait-board/react-board';
-import { flip, offset, useFloating } from '@floating-ui/react';
+import { flip, offset, shift, useFloating } from '@floating-ui/react';
 import { Island } from '../../island';
 import classNames from 'classnames';
 import { useI18n } from '../../../i18n';
@@ -42,19 +42,39 @@ import { Freehand } from '../../../plugins/freehand/type';
 import { PopupLinkButton } from './link-button';
 import { ArrowMarkButton } from './arrow-mark-button';
 import { MoreOptionsButton } from './more-options-button';
+import { useDrawnix } from '../../../hooks/use-drawnix';
+import { useTextEditing } from '../../../hooks/use-text-editing';
+import { useKeyboardOverlap } from '../../../hooks/use-keyboard-inset';
+import { EditTextButton } from './edit-text-button';
+
+/** 移动端浮层与屏幕边缘至少留出的距离 */
+const MOBILE_EDGE_PADDING = 8;
 
 export const PopupToolbar = () => {
   const board = useBoard();
   const { t } = useI18n();
+  const { appState } = useDrawnix();
+  const isMobile = appState.isMobile;
+  const isTextEditing = useTextEditing();
+  const keyboardOverlap = useKeyboardOverlap();
   const selectedElements = getSelectedElements(board);
   const [movingOrDragging, setMovingOrDragging] = useState(false);
   const movingOrDraggingRef = useRef(movingOrDragging);
   const hasImage = selectedElements.some(PlaitDrawElement.isImage);
-  const open = selectedElements.length > 0 && !isSelectionMoving(board);
+  // 移动端进入文本编辑就收起：这条工具栏在节点上方，
+  // 正好会压住光标与中文输入法的候选词。
+  const hiddenForEditing = isMobile && (isTextEditing || keyboardOverlap > 0);
+  const open = selectedElements.length > 0 && !isSelectionMoving(board) && !hiddenForEditing;
   const { viewport, selection, children } = board;
   const { refs, floatingStyles } = useFloating({
-    placement: 'right-start',
-    middleware: [offset(32), flip()],
+    // 移动端放在节点正上方并居中（对齐 XMind 等同类产品），桌面端保持右侧竖排习惯
+    placement: isMobile ? 'top' : 'right-start',
+    middleware: [
+      offset(isMobile ? 12 : 32),
+      flip(),
+      // 节点贴着屏幕边缘时把工具栏推回可视区，否则会有一半在屏幕外
+      shift({ padding: MOBILE_EDGE_PADDING, crossAxis: isMobile }),
+    ],
   });
   let state: {
     fill: string | undefined;
@@ -169,6 +189,7 @@ export const PopupToolbar = () => {
           style={floatingStyles}
         >
           <Stack.Row gap={1}>
+            {state.hasText && <EditTextButton board={board} title={t('popupToolbar.editText')} />}
             {state.hasText && (
               <PopupFontSizeControl
                 board={board}

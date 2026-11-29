@@ -1,5 +1,6 @@
 import { IS_APPLE, IS_MAC, PlaitBoard, toImage, ToImageOptions } from '@plait/core';
 import type { ResolutionType } from './utility-types';
+import { download as downloadBlob } from '../platform/download';
 
 export const isPromiseLike = (value: any): value is Promise<ResolutionType<typeof value>> => {
   return (
@@ -52,9 +53,15 @@ export const boardToImage = (board: PlaitBoard, options: ToImageOptions = {}) =>
   });
 };
 
-export function download(blob: Blob | MediaSource, filename: string) {
+export function download(blob: Blob | MediaSource, filename: string): Promise<void> | void {
+  // 统一交给平台层：Electron 走系统保存对话框，Android 走缓存+分享面板，浏览器走 <a download>
+  if (blob instanceof Blob) {
+    // 返回 Promise，让调用方能够捕获落盘失败（原生壳里 IO 真的会失败）
+    return downloadBlob(blob, filename);
+  }
+  // MediaSource 只可能来自浏览器原生路径，保持原行为
   const a = document.createElement('a');
-  const url = window.URL.createObjectURL(blob);
+  const url = window.URL.createObjectURL(blob as MediaSource);
   a.href = url;
   a.download = filename;
   document.body.append(a);

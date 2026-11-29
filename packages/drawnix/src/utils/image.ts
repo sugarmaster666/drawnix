@@ -104,33 +104,53 @@ const getImageBlob = async (
   return imageDataUrl ? base64ToBlob(imageDataUrl) : null;
 };
 
-export const saveAsSvg = (board: PlaitBoard) => {
+export const saveAsSvg = async (board: PlaitBoard) => {
   const exportTransparent = !!(board as DrawnixBoard).appState?.exportTransparent;
   const selectedElements = getSelectedElements(board);
-  return getSvgBlob(
+  const blob = await getSvgBlob(
     board,
     exportTransparent,
     selectedElements.length > 0 ? selectedElements : undefined
-  ).then((blob) => {
-    const imageName = `drawnix-${new Date().getTime()}.svg`;
-    download(blob, imageName);
+  );
+  const imageName = `drawnix-${new Date().getTime()}.svg`;
+  await exportWithFeedback(board, () => download(blob, imageName));
+};
+
+export const saveAsPng = async (board: PlaitBoard) => {
+  const exportTransparent = !!(board as DrawnixBoard).appState?.exportTransparent;
+  const selectedElements = getSelectedElements(board);
+  const imageBlob = await getImageBlob(
+    board,
+    exportTransparent,
+    selectedElements.length > 0 ? selectedElements : undefined
+  );
+  if (!imageBlob) {
+    reportExportFailure(board);
+    return;
+  }
+  const imageName = `drawnix-${new Date().getTime()}.png`;
+  await exportWithFeedback(board, () => download(imageBlob, imageName));
+};
+
+/**
+ * 原生壳里保存会真正走 IO（可能因权限/磁盘/用户取消而失败），
+ * 失败必须让用户看见，不能静默。
+ */
+const reportExportFailure = (board: PlaitBoard) => {
+  const { t } = i18nInsidePlaitHook(board);
+  (board as DrawnixBoard).showToast?.({
+    type: 'error',
+    message: t('toast.exportImage.failed'),
   });
 };
 
-export const saveAsPng = (board: PlaitBoard) => {
-  const exportTransparent = !!(board as DrawnixBoard).appState?.exportTransparent;
-  const selectedElements = getSelectedElements(board);
-  getImageBlob(
-    board,
-    exportTransparent,
-    selectedElements.length > 0 ? selectedElements : undefined
-  ).then((imageBlob) => {
-    if (imageBlob) {
-      const ext = 'png';
-      const imageName = `drawnix-${new Date().getTime()}.${ext}`;
-      download(imageBlob, imageName);
-    }
-  });
+const exportWithFeedback = async (board: PlaitBoard, run: () => Promise<unknown> | void) => {
+  try {
+    await run();
+  } catch (error) {
+    console.error('export failed', error);
+    reportExportFailure(board);
+  }
 };
 
 export const copySelectionAsSvg = async (board: PlaitBoard) => {

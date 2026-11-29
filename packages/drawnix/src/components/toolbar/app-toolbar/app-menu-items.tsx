@@ -13,6 +13,7 @@ import { useContext } from 'react';
 import { MenuContentPropsContext } from '../../menu/common';
 import { EVENT } from '../../../constants';
 import { getShortcutKey } from '../../../utils/common';
+import { isCapacitor } from '../../../platform/env';
 
 export const SaveToFile = () => {
   const board = useBoard();
@@ -50,6 +51,16 @@ export const SaveAsFile = () => {
     <MenuItem
       data-testid="save-as-button"
       onSelect={() => {
+        // Capacitor 上「另存为」直接跳系统分享面板，文件名我们事先写死、
+        // 用户在面板里改不了。所以先弹文件名确认框。
+        // 桌面/浏览器有系统级保存对话框可以改名，不需要多这一层。
+        if (isCapacitor()) {
+          setAppState((currentAppState) => ({
+            ...currentAppState,
+            openSaveAs: true,
+          }));
+          return;
+        }
         saveAsJSON(board).then(({ fileHandle }) => {
           setAppState((currentAppState) => ({
             ...currentAppState,

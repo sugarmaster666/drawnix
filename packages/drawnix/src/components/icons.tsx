@@ -535,6 +535,74 @@ export const NoteCurlyLeftIcon = createIcon(
   </svg>
 );
 
+export const AddChildNodeIcon = createIcon(
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    {/* 上一个节点 + 向下伸出的分支 + 新节点 */}
+    <rect x="5" y="1.6" width="6" height="3.6" rx="1" stroke="currentColor" strokeWidth="1.3" />
+    <path
+      d="M8 5.2v2.4M8 7.6H3.6v2.4M8 7.6h4.4v2.4"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+    />
+    <rect x="1.6" y="10" width="4" height="3.4" rx="0.9" fill="currentColor" opacity="0.35" />
+    <rect x="10.4" y="10" width="4" height="3.4" rx="0.9" fill="currentColor" opacity="0.35" />
+    <path
+      d="M10.6 11.7h2M11.6 10.7v2"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const AddSiblingNodeIcon = createIcon(
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    {/* 三条并排的节点，中间一条高亮，表达「同级」 */}
+    <rect
+      x="1.8"
+      y="2"
+      width="9"
+      height="3.2"
+      rx="0.9"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      opacity="0.5"
+    />
+    <rect x="1.8" y="6.4" width="9" height="3.2" rx="0.9" stroke="currentColor" strokeWidth="1.4" />
+    <path
+      d="M11.4 8h1.4M12.1 7.3v1.4"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+    <rect
+      x="1.8"
+      y="10.8"
+      width="9"
+      height="3.2"
+      rx="0.9"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      opacity="0.5"
+    />
+  </svg>
+);
+
+export const EditTextIcon = createIcon(
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    {/* 一支笔 + 下方一段文字基线，表达「编辑文字」 */}
+    <path
+      d="M9.4 2.6 12 5.2M10.4 1.6a1.4 1.4 0 0 1 2 2l-7 7-2.6.6.6-2.6 7-7Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path d="M2.6 13.4h10.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
+
 export const ChevronDownIcon = createIcon(
   <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

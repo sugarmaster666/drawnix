@@ -1,0 +1,70 @@
+.drawnix {
+    // 固定右下角：位置可预期，单手拇指可达。
+    // 早期版本用 floating-ui 跟随选中节点，结果工具条会飘到画布任意位置，
+    // 用户每次都得重新找，还经常压住相邻节点。
+    //
+    // 竖直位置 = 底部安全区 + 键盘遮挡高度 + 底部工具栏高度。
+    // 两个变量分别来自 drawnix.tsx（--dx-keyboard-overlap）与组件实测（--dx-bottom-bars-gap），
+    // 这样键盘弹出时两条工具栏一起上移且互不重叠。
+    //
+    // 用 .island.xxx 提高优先级：island.scss 里的 `.drawnix .island` 带 position: relative
+    .island.mind-node-shortcuts {
+        position: absolute;
+        right: calc(env(safe-area-inset-right, 0px) + 12px);
+        bottom: calc(
+            env(safe-area-inset-bottom, 0px) + 12px + var(--dx-keyboard-overlap, 0px) +
+                var(--dx-bottom-bars-gap, 72px)
+        );
+        z-index: 12;
+        transition: bottom 0.18s ease-out;
+
+        // 触屏可点区域下限 44px。只给按钮外壳设最小尺寸并居中，
+        // 内部 .tool-icon__icon 保持组件自带样式，否则图标会被挤到一起。
+        .tool-icon,
+        .tool-icon_type_button,
+        label.tool-icon {
+            min-width: 46px;
+            min-height: 46px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tool-icon__icon {
+            padding: 8px;
+            border-radius: var(--border-radius-md, 6px);
+        }
+
+        // 触屏没有 hover，用 :active 给即时反馈，避免用户以为没点上
+        .tool-icon__icon:active {
+            background-color: var(--color-surface-primary-container);
+            color: var(--color-primary);
+        }
+
+        // 图标本体有内联 width/height 属性，必须提高优先级才能覆盖
+        .tool-icon__icon svg {
+            width: 20px !important;
+            height: 20px !important;
+        }
+    }
+}
+
+.drawnix--mobile {
+    // 触屏上禁用双击缩放带来的 300ms 延迟
+    .tool-icon_type_button,
+    .tool-icon_size_medium {
+        touch-action: manipulation;
+    }
+
+    // 隐藏 plait 内置的节点「+」圆点（直径只有 20px，远低于 44px 触控下限）。
+    // 它和右下角的加节点按钮语义完全重复，留着只会造成误触与困惑。
+    //
+    // 用 visibility 而不是 display:none：
+    // display:none 会让 getBoundingClientRect() 归零，我们就测不出它的位置，
+    // 也就没法在 pointerUp 里拦截这个「看不见但能点」的区域。
+    // 简而言之：视觉上不可见，几何仍然可测量。
+    // 必须保留 .collapse-button：折叠/展开有独立语义，且没有别的入口。
+    .plait-board-container .add-button {
+        visibility: hidden;
+    }
+}

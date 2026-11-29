@@ -1,4 +1,10 @@
 .popup-toolbar {
+    // 移动端浮在节点正上方（对齐 XMind）：让属性紧挨内容，视线不用来回跳
+    .drawnix--mobile & {
+        z-index: 12;
+        // 键盘弹出时由 JS 直接不渲染，这里再兜一层，防止闪烁
+        transition: opacity 0.12s ease-out;
+    }
     .popup-font-size {
         height: var(--lg-button-size);
         display: flex;

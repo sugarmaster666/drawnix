@@ -71,6 +71,9 @@ const enTranslations: Translations = {
   'general.copyToClipboard.svg': 'SVG',
   'general.copyToClipboard.png': 'PNG',
   'general.copyToClipboard.transparent': 'Transparent',
+  'general.addChildNode': 'Add child node',
+  'general.addSiblingNode': 'Add sibling node',
+  'general.mindShortcuts': 'Node actions',
   'toast.copyToClipboard.svg': 'Copied selected items as SVG to clipboard',
   'toast.copyToClipboard.png': 'Copied selected items as PNG to clipboard',
   'toast.copyToClipboard.mode.transparent': '(Transparent background)',
@@ -120,6 +123,13 @@ const enTranslations: Translations = {
   'cleanConfirm.cancel': 'Cancel',
   'cleanConfirm.ok': 'OK',
 
+  // Save-as dialog
+  'saveAs.title': 'Save as',
+  'saveAs.fileName': 'File name',
+  'saveAs.fileNamePlaceholder': 'Enter a file name',
+  'saveAs.cancel': 'Cancel',
+  'saveAs.ok': 'Save',
+
   // Link popup items
   'popupLink.delLink': 'Delete Link',
 
@@ -130,6 +140,7 @@ const enTranslations: Translations = {
   'popupToolbar.link': 'Insert Link',
   'popupToolbar.stroke': 'Stroke',
   'popupToolbar.opacity': 'Opacity',
+  'popupToolbar.editText': 'Edit text',
 
   // Text placeholders
   'textPlaceholders.link': 'Link',
@@ -182,6 +193,7 @@ const enTranslations: Translations = {
   'tutorial.appToolbar': 'Export, language settings, ...',
   'tutorial.creationToolbar': 'Select a tool to start your creation',
   'tutorial.themeDescription': 'Switch between light and dark themes',
+  'toast.exportImage.failed': 'Failed to export image',
 };
 
 export default enTranslations;

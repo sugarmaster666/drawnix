@@ -72,6 +72,9 @@ const ruTranslations: Translations = {
   'general.copyToClipboard.svg': 'SVG',
   'general.copyToClipboard.png': 'PNG',
   'general.copyToClipboard.transparent': 'Прозрачный фон',
+  'general.addChildNode': 'Добавить дочерний узел',
+  'general.addSiblingNode': 'Добавить соседний узел',
+  'general.mindShortcuts': 'Действия с узлом',
   'toast.copyToClipboard.svg': 'Выбранные элементы скопированы в буфер обмена как SVG',
   'toast.copyToClipboard.png': 'Выбранные элементы скопированы в буфер обмена как PNG',
   'toast.copyToClipboard.mode.transparent': '(Прозрачный фон)',
@@ -123,6 +126,13 @@ const ruTranslations: Translations = {
   'cleanConfirm.cancel': 'Отмена',
   'cleanConfirm.ok': 'ОК',
 
+  // Save-as dialog
+  'saveAs.title': 'Сохранить как',
+  'saveAs.fileName': 'Имя файла',
+  'saveAs.fileNamePlaceholder': 'Введите имя файла',
+  'saveAs.cancel': 'Отмена',
+  'saveAs.ok': 'Сохранить',
+
   // Link popup items
   'popupLink.delLink': 'Удалить ссылку',
 
@@ -133,6 +143,7 @@ const ruTranslations: Translations = {
   'popupToolbar.link': 'Вставить ссылку',
   'popupToolbar.stroke': 'Контур',
   'popupToolbar.opacity': 'Прозрачность',
+  'popupToolbar.editText': 'Изменить текст',
 
   // Text placeholders
   'textPlaceholders.link': 'Ссылка',
@@ -185,6 +196,7 @@ const ruTranslations: Translations = {
   'tutorial.appToolbar': 'Экспорт, настройки языка, ...',
   'tutorial.creationToolbar': 'Выберите инструмент, чтобы начать творить',
   'tutorial.themeDescription': 'Переключение между светлой и тёмной темами',
+  'toast.exportImage.failed': 'Не удалось экспортировать изображение',
 };
 
 export default ruTranslations;

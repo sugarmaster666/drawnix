@@ -23,7 +23,39 @@
         left: 50%;
         transform: translateX(-50%);
         @include isMobile {
-            top: 20px;
+            // 顶部工具栏：避开状态栏与刘海，贴到安全区下方留一点呼吸
+            top: calc(env(safe-area-inset-top, 0px) + 12px);
+            max-width: calc(100vw - 24px);
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: none;
+            // 横向滚动时不显示滚动条，避免占位跳动
+            &::-webkit-scrollbar {
+                display: none;
+            }
+            .stack {
+                flex-wrap: nowrap;
+            }
+            // 移动端点按目标放大到 44px（iOS/Android 可点击区域下限）
+            // 注意 radio 型按钮外层是 label，尺寸要同时约束 label 与内部控件
+            .tool-icon,
+            .tool-icon_size_medium,
+            .tool-icon_type_button,
+            label.tool-icon {
+                min-width: 44px;
+                min-height: 44px;
+            }
+            label.tool-icon {
+                width: 44px;
+                height: 44px;
+            }
+            .tool-icon__icon {
+                width: 44px;
+                height: 44px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
         }
     }
     .zoom-toolbar {
@@ -63,20 +95,73 @@
         top: 36px;
         left: 36px;
         @include isMobile {
-            bottom: 20px;
+            // 底部工具栏：避开手势条/home indicator
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
             top: auto;
-            width: 86%;
+            width: calc(100vw - 24px);
             left: 50%;
             transform: translateX(-50%);
+            // 底部工具条要给右下的浮动操作按钮留出空间
+            &.app-toolbar--mobile {
+                width: calc(100vw - 24px);
+            }
         }
         .stack {
             @include isMobile {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
+                .tool-icon,
+                .tool-icon_size_medium,
+                .tool-icon_type_button,
+                label.tool-icon {
+                    min-width: 44px;
+                    min-height: 44px;
+                }
+                label.tool-icon {
+                    width: 44px;
+                    height: 44px;
+                }
+                .tool-icon__icon {
+                    width: 44px;
+                    height: 44px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
             }
         }
     }
+    // 输入法弹出：底部工具条整体抬到键盘上方，避免被盖住后点不到撤销/删除
+    // --dx-keyboard-overlap 由 drawnix.tsx 写入（见 platform/keyboard-inset.ts）
+    &.drawnix--keyboard-open {
+        .app-toolbar {
+            bottom: calc(
+                env(safe-area-inset-bottom, 0px) + var(--dx-keyboard-overlap, 0px) + 8px
+            );
+            transition: bottom 0.18s ease-out;
+        }
+    }
+    // 修正「选中框与节点错位」。
+    //
+    // 根因（plait 内部，实测确认）：
+    //   board.options.hideScrollbar = true 时，getViewportContainerRect() 会把
+    //   .viewport-container 的尺寸设成 container 尺寸 + SCROLL_BAR_WIDTH(20px)，
+    //   于是这个 overflow:auto 的子元素在父容器里居中溢出，实际落在 (-10,-10)。
+    //   而选中框（active 层）的坐标换算 toActivePoint() 用的是**父容器**的
+    //   getBoundingClientRect 原点，两者差 10px —— 选中框恒定偏左上。
+    //
+    //   影响被放大的是「节点变宽/变高」的时候：viewBox 重新计算、滚动位置变化，
+    //   偏差从 1-2px 涨到 8-12px，肉眼可见选中框和节点错开。
+    //
+    // 修法：把 .viewport-container 钉回与父容器同尺寸，让两者原点重合。
+    // 用 !important 是因为 plait 用内联 style 设置宽高。
+    // 已验证：偏差从 -9.5/-11.5 降到 -1.5/-1.5（剩下的是描边宽度，属正常）。
+    .plait-board-container > .viewport-container {
+        width: 100% !important;
+        height: 100% !important;
+    }
+
     .theme-toolbar {
         position: absolute;
         bottom: 36px;

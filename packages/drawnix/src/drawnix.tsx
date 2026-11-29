@@ -26,6 +26,8 @@ import classNames from 'classnames';
 import './styles/index.scss';
 import { buildDrawnixHotkeyPlugin } from './plugins/with-hotkey';
 import { buildToolStateSyncPlugin } from './plugins/with-tool-state-sync';
+import { withMobileKeyboard } from './plugins/with-mobile-keyboard';
+import { buildMobileHideBuiltinAddPlugin } from './plugins/with-mobile-hide-builtin-add';
 import { withFreehand } from './plugins/freehand/with-freehand';
 import { ThemeToolbar } from './components/toolbar/theme-toolbar';
 import { buildPencilPlugin } from './plugins/with-pencil';
@@ -37,8 +39,15 @@ import {
   type DrawnixState,
 } from './hooks/use-drawnix';
 import { ClosePencilToolbar } from './components/toolbar/pencil-mode-toolbar';
+import { MindNodeShortcuts } from './components/toolbar/mind-node-shortcuts';
+import { MobileKeyboardViewport } from './components/mobile-keyboard-viewport';
+import { initKeyboardInsetTracking } from './platform/keyboard-inset';
+import { initTextEditingTracking } from './platform/text-editing';
+import { useKeyboardOverlap } from './hooks/use-keyboard-inset';
+import { useTextEditing } from './hooks/use-text-editing';
 import { TTDDialog } from './components/ttd-dialog/ttd-dialog';
 import { CleanConfirm } from './components/clean-confirm/clean-confirm';
+import { SaveAsDialog } from './components/save-as-dialog/save-as-dialog';
 import { buildTextLinkPlugin } from './plugins/with-text-link';
 import { LinkPopup } from './components/popup/link-popup/link-popup';
 import { I18nProvider, setBoardLanguage } from './i18n';
@@ -118,6 +127,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
       fileHandle: null,
       openDialogType: null,
       openCleanConfirm: false,
+      openSaveAs: false,
       copyTransparent: initialPreference?.copyTransparent ?? false,
       exportTransparent: initialPreference?.exportTransparent ?? false,
     };
@@ -129,6 +139,15 @@ export const Drawnix: React.FC<DrawnixProps> = ({
   );
   const { toast, showToast } = useToast();
   const lastKnownLanguageRef = useRef<Language>(initialLanguage ?? 'zh');
+
+  // 键盘遮挡高度与「是否在编辑文本」两个全局信号。
+  // 移动端工具栏/浮层靠它们避让输入法与隐藏，桌面端读到的是 0 / false。
+  const keyboardOverlap = useKeyboardOverlap();
+  const isTextEditing = useTextEditing();
+  useEffect(() => {
+    initKeyboardInsetTracking();
+    initTextEditingTracking();
+  }, []);
 
   if (board) {
     board.appState = appState;
@@ -208,6 +227,10 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     buildPencilPlugin(updateAppState),
     buildTextLinkPlugin(updateAppState),
     buildToolStateSyncPlugin(syncBoardPointerToToolState),
+    // 必须放在 withMind 之后：要包装已经就位的 pointerUp 才能拦住内置 + 的点击
+    buildMobileHideBuiltinAddPlugin(appState.isMobile),
+    // 必须放最后：要在所有编辑相关插件就位后再挂键盘观察
+    withMobileKeyboard,
   ];
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -227,8 +250,17 @@ export const Drawnix: React.FC<DrawnixProps> = ({
         <div
           className={classNames('drawnix', {
             'drawnix--mobile': appState.isMobile,
+            // 输入法弹出：底部工具条让位，浮动面板上移（样式见 styles/index.scss）
+            'drawnix--keyboard-open': appState.isMobile && keyboardOverlap > 0,
+            // 正在编辑文本：隐藏节点属性工具栏，避免挡住光标与候选词
+            'drawnix--text-editing': isTextEditing,
             [`theme--${themeColorMode}`]: themeColorMode,
           })}
+          style={
+            {
+              '--dx-keyboard-overlap': `${keyboardOverlap}px`,
+            } as React.CSSProperties
+          }
           ref={containerRef}
         >
           <Wrapper
@@ -253,6 +285,12 @@ export const Drawnix: React.FC<DrawnixProps> = ({
                 const drawnixBoard = board as DrawnixBoard;
                 applyToolStateToBoard(drawnixBoard, appState.toolState);
                 setBoard(drawnixBoard);
+                // 供自动化测试读取数据模型（不影响生产行为）
+                if (typeof window !== 'undefined') {
+                  (
+                    window as unknown as { __PLAIT_BOARD_FOR_TEST__?: unknown }
+                  ).__PLAIT_BOARD_FOR_TEST__ = drawnixBoard;
+                }
                 afterInit?.(board);
               }}
             >
@@ -263,10 +301,14 @@ export const Drawnix: React.FC<DrawnixProps> = ({
             <ZoomToolbar></ZoomToolbar>
             <ThemeToolbar></ThemeToolbar>
             <PopupToolbar></PopupToolbar>
+            <MindNodeShortcuts></MindNodeShortcuts>
+            {/* 无渲染：键盘弹出时把编辑中的节点顶到可见区 */}
+            <MobileKeyboardViewport></MobileKeyboardViewport>
             <LinkPopup></LinkPopup>
             <ClosePencilToolbar></ClosePencilToolbar>
             <TTDDialog container={containerRef.current}></TTDDialog>
             <CleanConfirm container={containerRef.current}></CleanConfirm>
+            <SaveAsDialog container={containerRef.current}></SaveAsDialog>
             <Toast toast={toast} container={containerRef.current}></Toast>
           </Wrapper>
           <canvas className={`${LASER_POINTER_CLASS_NAME} mouse-course-hidden`}></canvas>

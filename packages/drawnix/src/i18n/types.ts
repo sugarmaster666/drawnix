@@ -75,9 +75,13 @@ export interface Translations {
   'general.copyToClipboard.svg': string;
   'general.copyToClipboard.png': string;
   'general.copyToClipboard.transparent': string;
+  'general.addChildNode': string;
+  'general.addSiblingNode': string;
+  'general.mindShortcuts': string;
   'toast.copyToClipboard.svg': string;
   'toast.copyToClipboard.png': string;
   'toast.copyToClipboard.mode.transparent': string;
+  'toast.exportImage.failed': string;
 
   // Language
   'language.switcher': string;
@@ -126,6 +130,13 @@ export interface Translations {
   'cleanConfirm.cancel': string;
   'cleanConfirm.ok': string;
 
+  // Save-as dialog
+  'saveAs.title': string;
+  'saveAs.fileName': string;
+  'saveAs.fileNamePlaceholder': string;
+  'saveAs.cancel': string;
+  'saveAs.ok': string;
+
   // Link popup items
   'popupLink.delLink': string;
 
@@ -136,6 +147,7 @@ export interface Translations {
   'popupToolbar.link': string;
   'popupToolbar.stroke': string;
   'popupToolbar.opacity': string;
+  'popupToolbar.editText': string;
 
   // Text placeholders
   'textPlaceholders.link': string;
