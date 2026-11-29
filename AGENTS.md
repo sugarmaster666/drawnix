@@ -1,0 +1,122 @@
+# AGENTS.md
+
+给 AI 编码助手的项目入口。**先读完本文件再动手**，能省掉大量重复探索。
+
+## 这是什么
+
+Drawnix —— 开源白板工具（思维导图 / 流程图 / 自由画）。
+本仓库是**个人 fork**，在上游基础上增加了 Windows(Electron) 与 Android(Capacitor) 客户端。
+
+- 上游：`https://github.com/plait-board/drawnix`（MIT）
+- 本 fork：`https://github.com/sugarmaster666/drawnix`
+- 技术栈：React 19 + Vite 8 + Nx 22 + TypeScript，画布基于 `@plait/*` 系列
+- **纯前端，没有后端**。数据存 IndexedDB（localforage），文件读写走本地
+
+## 30 秒上手
+
+```bash
+npm install                    # 根依赖（web / 测试 / lint）
+
+# 桌面端依赖是独立的：根 package.json 没有 workspaces，
+# apps/desktop 自带 package-lock.json，根 npm install 不会装 Electron
+cd apps/desktop && npm install && cd ../..
+
+npm run start                  # 开发服务器 :7200
+npm run build:web              # 构建 web 产物 -> dist/apps/web
+```
+
+详细命令与构建说明见 `docs/PROJECT.md`。
+
+## 铁律（违反会破坏已有成果）
+
+1. **平台差异只能写在 `packages/drawnix/src/platform/`**
+   业务组件禁止直接调 `window.showSaveFilePicker` / `<a download>` / `navigator.clipboard`
+   等浏览器专有 API。新增平台能力时在该目录加分支，不要散落到组件里。
+
+2. **改完必须跑验证脚本，不要只靠"看起来对"**
+
+   ⚠️ 三个前置条件：
+
+   ```bash
+   # 前置 A：桌面端依赖（只做一次）。根 package.json 没有 workspaces，
+   #   apps/desktop 自带 package-lock.json，根 npm install 不会装 Electron
+   cd apps/desktop && npm install && cd ../..
+
+   # 前置 B：生成 apps/desktop/renderer/（gitignore 的构建产物）
+   #   注意 npm run build:web 不会生成它
+   npm run build:web && npm run desktop:sync
+   #   ↑ desktop:sync 只做拷贝，不下载 Electron、不打包，秒级完成
+
+   # 前置 C：mobile 脚本默认访问 http://127.0.0.1:4401/，不会自动启动
+   #   PowerShell（本项目主要在 Windows 上开发）：
+   #     cd dist/apps/web; npx http-server -p 4401 -c-1
+   #   或指向已有的 dev server（注意 PowerShell 要写 $env: 前缀）：
+   #     $env:DRAWNIX_URL='http://127.0.0.1:7200/'
+   #     node scripts/mobile-verify.js
+   ```
+
+   ```bash
+   node scripts/desktop-smoke.js          # 桌面安全边界 9 项
+   node scripts/desktop-export-smoke.js   # 导出 PNG 端到端 5 项
+   node scripts/mobile-verify.js          # 移动端布局，16 项（视分支 15–17）
+   node scripts/mobile-keyboard-verify.js # 移动端键盘唤起 6 项
+   node scripts/mobile-keyboard-layout-verify.js # 键盘遮挡避让 13 项
+   node scripts/mobile-save-as-verify.js  # 另存为文件名 9 项
+   ```
+   这些脚本用 Playwright 驱动真实进程，断言的是 DOM 几何与真实文件产出。
+
+3. **不要动 `node_modules`**
+   需要改上游行为时，用插件包装（参考 `plugins/with-mobile-keyboard.ts`）。
+
+4. **i18n 是强类型五语言同步**
+   新增文案必须同时改 `i18n/types.ts` 与 `translations/{zh,en,ru,ar,vi}.ts`，
+   否则类型检查直接失败。这是设计使然，不是麻烦。
+
+5. **移动端触控目标 44px**
+   radio 型按钮外层是 `label`，只改内层 `input` 无效——尺寸要约束 `label.tool-icon`。
+   注意：现有 44px 规则是**硬编码**在 `.draw-toolbar` 和 `.app-toolbar .stack`
+   两个样式块里的，新容器不会自动继承，要自己再写一遍。
+   （`mobile-verify.js` 的阈值是 40px，比约定宽松——通过测试不代表满足 44px）
+
+## 先读哪份文档
+
+| 文档 | 内容 | 什么时候读 |
+| --- | --- | --- |
+| `docs/PROJECT.md` | 架构全貌、目录地图、数据流 | **每次新会话必读** |
+| `docs/DECISIONS.md` | 关键技术决策与踩过的坑 | 改动涉及构建/平台/移动端时读 |
+| `docs/CONTRIBUTING-GUIDE.md` | 常见改动怎么做、提交前检查清单 | 动手前查"从哪改" |
+| `docs/desktop-and-android.md` | 客户端构建、签名、启动耗时 | 打包发版时读 |
+| `docs/SESSION-PROMPTS.md` | 会话开场白模板 | 用户侧使用，助手可忽略 |
+
+## 常见任务的入口
+
+| 想做什么 | 从哪改 |
+| --- | --- |
+| 加一个画布工具（形状/画笔等） | `packages/drawnix/src/plugins/` |
+| 改工具栏 UI | `components/toolbar/` |
+| 改移动端交互 | `styles/index.scss` 的 `@include isMobile` + `components/toolbar/` |
+| 让移动端某块 UI 避开输入法 | `platform/keyboard-inset.ts` + `useKeyboardOverlap()`（见 `docs/CONTRIBUTING-GUIDE.md`） |
+| 加语言 | `i18n/translations/` + `i18n/types.ts` |
+| 改文件打开/保存 | `platform/file-system.ts`（不要动 `data/json.ts` 的接口） |
+| 改另存为的默认文件名 | `data/json.ts` 的 `getRootNodeName` / `sanitizeFileBaseName` |
+| 改导出图片 | `utils/image.ts` + `platform/download.ts` |
+| 桌面端窗口/菜单 | `apps/desktop/main.js` |
+
+## 当前状态
+
+- 分支 `develop`，基线（上游 `b138ff8`）之上有本地改动
+- **全部改动在暂存区，尚未 commit**（`git diff --cached --name-only | wc -l` 看实时数量）
+- 已验证可用：Windows 安装版、Android APK
+- 未验证：Android 真机的中文输入法表现（需人工确认）。
+  键盘遮挡避让已在浏览器里用注入高度验证几何正确（`mobile-keyboard-layout-verify.js`），
+  真机上"键盘真的弹出 + 画布跟手上移"仍需人工确认
+
+## 已知限制
+
+- Windows 安装包未做代码签名，首次运行有 SmartScreen 提示
+- 未接入自动更新（`publish: null`）
+- `npm run format:check` 在 Windows 上会因 CRLF 报约 **180 个文件**错误（数值会随新增文件浮动），
+  **是既有问题**，不要试图"修复"它。但**新增或修改过的文件**都应自查是否真有格式问题
+  （方法见 `docs/DECISIONS.md` 第七节）
+- `@types/react` 是 18.x，与 React 19 不一致（上游遗留，暂未处理）
+- `npm run desktop:dev` 会启动 GUI 并挂住终端（正常行为，不是卡死）

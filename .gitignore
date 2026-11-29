@@ -43,3 +43,27 @@ Thumbs.db
 
 .claude/worktrees
 .claude/settings.local.json
+
+# Android / Capacitor
+android/local.properties
+android/app/drawnix-release.keystore
+android/app/build/
+android/build/
+android/.gradle/
+android/capacitor-cordova-android-plugins/build/
+
+# Desktop shell build output
+apps/desktop/renderer/
+apps/desktop/build/icon.icns
+dist/desktop/
+
+# 本地打包产物
+release/
+
+# 截图 / 审计等临时验证产物
+analysis/
+
+# 格式检查用的临时目录（见 docs/DECISIONS.md 第七节）
+._fmtchk/
+.fmt/
+.fmtcheck-tmp/

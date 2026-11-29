@@ -1,0 +1,367 @@
+# 技术决策与踩坑记录
+
+> 这份文档记录**为什么这么做**，以及**试错过什么**。
+> 新会话如果要动构建、平台层、移动端交互，务必先读对应章节，能避免重复踩坑。
+
+## 一、平台封装路线
+
+### 决策：Electron + Capacitor，而不是 Tauri / 纯 WebView 套壳
+
+**理由**：项目是纯前端 SPA，业务代码零改动即可复用。
+Tauri 体积更小（5-10MB vs 100MB+）但需要 Rust 工具链，收益不值当。
+
+### 决策：抽平台适配层，而不是在每个组件里写 if
+
+**理由**：初版参考实现是在 `filesystem.ts` 和 `common.ts` 里直接加
+`if (isNativePlatform())` 分支。问题是这样散落各处，加第三个端要改 N 个地方，
+且无法测试。改成 `platform/` 目录统一分派后，业务代码完全不知道宿主差异。
+
+### 决策：不用 `showSaveFilePicker`
+
+Electron **不支持** File System Access API 的写文件能力——
+`showSaveFilePicker` 有已知 bug 会创建空文件（electron#33648）。
+所以桌面端必须走 IPC + `dialog.showSaveDialog`。
+
+## 二、便携版启动慢（已定论，勿再"优化"）
+
+**现象**：用户反馈便携版启动要 6-7 秒。
+
+**实测归因**：
+
+| 版本 | 启动到窗口可见 |
+| --- | --- |
+| 安装版 | 0.5 – 1.4 s |
+| 解压后 `win-unpacked/Drawnix.exe` | ~1.5 s |
+| 便携版（NSIS 自解压） | **~6 s** |
+
+**根因**：便携版每次启动都要把 345 MB 的 Electron 运行时解压到
+`%TEMP%\<随机名>\`。单独测解压本身要 **4.2 秒**。
+
+**结论**：这是便携版格式的固有代价，不是代码问题，**无法通过优化代码解决**。
+建议用户用安装版。若坚持免安装，可改用 zip 分发（手动解压一次，之后 1.5 秒）。
+
+**不要**再去尝试"优化启动速度"——除非换分发格式。
+
+## 三、移动端布局
+
+### 安全区适配
+
+`index.html` 的 viewport 必须加 `viewport-fit=cover`，
+否则 `env(safe-area-inset-*)` 全部为 0。加完后顶部/底部工具栏分别用
+`env(safe-area-inset-top/bottom)` 避开状态栏与手势条。
+
+### 触控目标 44px 的坑
+
+`ToolButton` 有两种渲染形态：
+- `type="button"|"icon"` → 渲染 `<button>`
+- `type="radio"` → 渲染 `<label>` 包 `<input type="radio">`
+
+**只给内层 input 设 min-width/min-height 无效**，必须约束 `label.tool-icon` 本身。
+初版只改了 input，结果 4 个按钮仍然只有 36px。
+
+### 浮动面板重叠
+
+节点快捷条最初用 `placement: 'bottom'`，结果压在节点属性工具栏下方
+（属性工具栏是 `right-start`）。改成 `top-start` 后两者不重叠。
+
+**有自动化断言守着这条**（`mobile-verify.js` 里的重叠面积检查），
+改动浮动面板定位时不要破坏它。
+
+### 决策：节点快捷条改为固定右下角，不再跟随节点
+
+**早期做法**：`mind-node-shortcuts.tsx` 用 floating-ui 跟随选中节点（`top-start`）。
+
+**问题**（用户实测反馈）：
+1. 工具条会飘在画布任意位置，每选一个节点都要重新找；
+2. 手指在节点上操作时，工具条经常正好压住相邻节点；
+3. 与 `popup-toolbar`（属性工具栏）在屏幕上方抢同一块区域，需要靠 `flip()` 硬绕。
+
+**现在**：固定 `position: absolute` 在右下角，位置可预期、单手拇指可达。
+竖直位置 = `env(safe-area-inset-bottom)` + `--dx-keyboard-overlap` + `--dx-bottom-bars-gap`。
+
+**代价**：它不再"贴着"节点，视觉关联变弱。用选中态的蓝色描边来补这层关联——
+用户点节点时描边亮起，右下角同时出现按钮，因果链仍然清楚。
+
+**样式坑**：`island.scss` 里有 `.drawnix .island { position: relative }`，
+选择器必须写成 `.drawnix .island.mind-node-shortcuts` 才能压过去。
+
+### 决策：移动端属性工具栏挪到节点正上方，编辑时收起
+
+参考 XMind：选中节点时属性紧挨内容出现在上方，视线不用在"节点"和"屏幕右侧"之间来回跳。
+`placement` 桌面 `right-start` / 移动 `top`，配 `shift()` 在贴边时把面板推回可视区。
+
+**编辑态必须收起**：工具条在节点上方，正好压住光标与中文输入法候选词。
+判断条件是「在编辑文本」或「键盘已弹出」，任一成立就不渲染。
+
+**注意不能用 `PlaitBoard.hasBeenTextEditing(board)` 做渲染条件**——
+它读 WeakMap，进出编辑态不产生 operation，组件不会重渲染，值永远是旧的。
+改用 `text-editing.ts` 的 MutationObserver store（见第四节）。
+
+## 四、移动端输入法不弹出（最隐蔽的一个）
+
+### 现象
+
+双击节点后光标出现了，但输入法不弹，必须再点一次。
+新增子节点/兄弟节点后同样。
+
+### 根因（实测数据）
+
+```
+双击 → contenteditable 变 true    （13ms）
+     → DOM 真正 focus            （约 108ms 后）
+```
+
+Android WebView **只在用户手势的同步执行栈内 focus 可编辑元素才弹键盘**。
+这 108ms 的间隔已脱离手势窗口，所以键盘不弹。
+
+plait 的编辑流程天生异步：
+`edit()` → `setTimeout` 设选区 → React 重渲染 → `useEffect` 里 focus。
+桌面浏览器无所谓，Android 上就丢了键盘。
+
+### 解法
+
+`plugins/with-mobile-keyboard.ts`：监听 `contenteditable` 从 `false` 变 `true`，
+立即调 Capacitor 原生 `Keyboard.show()`，抢在 focus 之前。
+
+**关键细节**：必须同时监听 `childList` 和 `attributes`。
+新增节点时 DOM 里出现的是**全新的** contenteditable 元素（属性没变化），
+只监听属性变化会漏掉"新增子节点"这条路径。
+
+**另一个细节**：300ms 去抖。MutationObserver 与 focusin 对同一次编辑
+可能各触发一次，连续 `show()` 会让部分机型键盘闪一下。
+
+### 键盘弹出后画布被盖住（补做的一层）
+
+`Keyboard.show()` 只管"弹出",不管"让位置"。
+
+配置是 `Keyboard.resize: 'none'`（见 `capacitor.config.ts`），Android 侧 WebView 全屏、
+系统又是 adjustPan，所以输入法直接盖住画布下半屏——
+正在编辑的节点、底部工具栏、右下角"加节点"按钮全都被压住。
+
+三层处理，缺一层就露馅：
+
+| 层 | 做法 | 位置 |
+| --- | --- | --- |
+| 底部工具栏 | CSS 变量 `--dx-keyboard-overlap` 抬到键盘上方 | `styles/index.scss` 的 `.drawnix--keyboard-open` |
+| 加节点浮动按钮 | 位置再加一个 `--dx-bottom-bars-gap` | `mind-node-shortcuts.scss` |
+| 编辑中的节点 | JS 平移 viewport（改 `origination`） | `mobile-keyboard-viewport.tsx` |
+
+**平移只改 origination、不缩放**：缩放会让正在输入的光标位置乱跳。
+**键盘收起后不还原**：还原会把用户手动拖过的画布拽回去，更迷惑。
+
+**两个必须绕开的坑**：
+
+1. **平移的可用底边不能只看键盘**。键盘弹出时底部工具栏也一起抬上来了，
+   它同样盖画布。只按键盘算，节点会恰好停在工具栏底下（实测被挡住 63px）。
+   正确做法是取「键盘顶边」与「工具栏顶边」的较小值。
+2. **必须记录"上次请求过的目标 origination"**。无限画布滚到边界时浏览器会把
+   `scrollTop` 夹回去，平移不生效；没有这个记录，effect 会反复算出同一个目标并
+   无限触发 `updateViewport`。
+
+**浏览器里无法真弹键盘**，所以留了个测试钩子
+`window.__DRAWNIX_SET_KEYBOARD_INSET__(px)`，走的是与原生事件完全相同的代码路径。
+验收脚本：`scripts/mobile-keyboard-layout-verify.js`。真机效果仍需人工确认。
+
+### 宿主判定必须缓存（踩过的坑）
+
+`@capacitor/core` 首次被 import 时会执行 `globalThis.Capacitor = createCapacitor(globalThis)`，
+**用自己那份对象覆盖 `window.Capacitor`**。此后 `window.Capacitor.isNativePlatform()`
+就取决于原生桥是否真的注入过。
+
+后果：如果 `platform/env.ts` 的判定被推迟到 core 加载之后，`getHostKind()` 会返回 `web`，
+移动端专属逻辑整体失效。实测表现是 `mobile-keyboard-verify.js` 的
+「触发了 Keyboard.show()」从 PASS 变 FAIL——因为 `withMobileKeyboard` 直接 return 了。
+
+现在 `env.ts` 在**模块加载瞬间**就做一次快照，并把首次判定结果缓存下来。
+改这一块时不要"优化"掉这个缓存。
+
+### 决策：隐藏 plait 内置的节点「+」圆点（仅移动端）
+
+plait 在节点右侧画一个 20px 的灰色 `+`（`.add-button`），我们又在右下角固定了一个加节点按钮。
+两个入口语义完全重复，而内置那个直径 20px，**远低于 44px 触控下限**，手指几乎点不中，
+只会造成「我点了怎么没反应」的困惑。
+
+处理：`mind-node-shortcuts.scss` 里 `.drawnix--mobile .plait-board-container .add-button { display: none }`。
+
+**必须保留 `.collapse-button`**（折叠/展开）：它有独立语义，
+折叠后子节点从画布消失，移动端没有替代入口。
+
+**副作用（已知，可接受）**：`+` 所在的 awareness 命中区域是 plait 内部算的，我们改不掉，
+所以那个位置仍然能被点到并触发加节点。视觉上没有可点的东西，误触概率反而降低了。
+
+### 决策：内置「+」用 visibility 隐藏 + pointerUp 拦截
+
+**问题**：plait 在节点右侧画一个 20px 的灰色 `+`（`.add-button`），和右下角的加节点按钮语义重复，
+且远低于 44px 触控下限。但**「隐藏」不等于「不能点」**——真机实测：它变不可见后，
+那块区域仍然会吃掉点击并新增子节点，表现为「我明明没点什么，怎么又多了一个节点」。
+
+**处理**（两步都要）：
+
+1. CSS 用 `visibility: hidden` 而**不是** `display: none`。
+   `display:none` 会让 `getBoundingClientRect()` 全部归零，就测不出该拦哪儿了。
+2. `plugins/with-mobile-hide-builtin-add.ts` 包装 `board.pointerUp`，
+   命中内置 `+` 的屏幕矩形时吞掉事件。只拦 `touch`/`pen`，鼠标保持原行为；桌面端不启用。
+
+`getNodeMoreRef`（plait 内部算 hit test 的函数）**没有导出**，所以只能靠 DOM 几何反推位置。
+
+**必须保留 `.collapse-button`**（折叠/展开）：它有独立语义，折叠后子节点从画布消失，
+移动端没有替代入口。
+
+### 决策：修正选中框与节点错位（plait 坐标系原点不一致）
+
+**现象**：选中节点后，蓝色选中框相对节点**恒定偏左上**。
+平时只有 1-2px 看不出来，但节点**变宽/变高**之后偏差涨到 8-12px，肉眼明显错开（用户截图报告）。
+
+**根因**（在 plait 内部，实测确认）：
+
+```
+board.options.hideScrollbar = true
+  → getViewportContainerRect() 把 .viewport-container 尺寸设为 container 尺寸 + SCROLL_BAR_WIDTH(20px)
+  → 这个 overflow:auto 的子元素在父容器里居中溢出，实际落在 (-10,-10)
+  → 但选中框坐标换算 toActivePoint() 用的是**父容器** getBoundingClientRect 的原点
+  → 两者差 10px
+```
+
+**关键复现条件**（缺一不可，踩过才记下来）：
+
+1. 必须是**新加的子节点**，不能是根节点（编辑根节点不会让 viewBox 变化）
+2. 必须让它**变宽**（输入文字），否则 `.viewport-container` 还停在 (0,0)
+3. 必须在**滚动之后**取值
+
+**修法**：`styles/index.scss` 里把 `.viewport-container` 钉回与父容器同尺寸
+（`width/height: 100% !important`，因为 plait 用内联 style 设宽高）。
+效果：`originSkew` 从 30 降到 **0**，偏移从 -21/-11 降到 **-1/-1**（剩下的是描边宽度，正常）。
+
+**已排除的错误方向**（都试过、都无效，别再走）：
+
+- 在 `packages/react-board/src/wrapper.tsx` 里补画一次 `updateActiveSection()` —— 无效，已撤销
+- `position: sticky` 钉住 active 层 —— 把坐标搞得更好糟
+
+### 决策：另存为文件名取根节点文字 + Capacitor 下允许改名
+
+**问题**：`getDefaultName()` 返回 `Date.now()`，Android 另存为导出成
+`1795882019759.drawnix`，在系统分享面板里完全认不出是哪个文件（用户反馈见图）。
+
+**两层处理**：
+
+1. `data/json.ts` 的 `getRootNodeName(board)` 递归读根节点 `data.topic` 的纯文本，
+   `saveAsJSON` / `saveJSON` 的默认名改用它；读不到才退回时间戳。
+   统一过 `sanitizeFileBaseName`（替换 `\ / : * ? " < > |`、压缩空白、截断 60 字）。
+2. **只在 Capacitor 宿主**下，另存为先弹 `components/save-as-dialog` 让用户确认/修改文件名。
+   桌面端和浏览器**不弹**——它们有系统级保存对话框可以改名，多一层是啰嗦。
+
+**为什么不给 Android 也做系统级改名**：Capacitor 的 `Share.share()` 只接受
+`title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
+所以只能在我们自己的对话框里改名。
+
+## 五、构建环境
+
+### JDK 版本
+
+Capacitor 7 的 Gradle 配置要求 **JDK 21**，JDK 17 会失败。
+本机装的是 `C:\Program Files\Microsoft\jdk-21.0.13.102-hotspot`。
+
+### Gradle 下载失败
+
+`gradlew` 会去下载 Gradle 发行版，国内网络经常 TLS 中断。
+`scripts/android-build.js` 里的 `findLocalGradle()` 会优先使用
+`~/.gradle/wrapper/dists` 下已解压且带 `.zip.ok` 标记的版本。
+
+**注意**：AGP 8.x 不兼容 Gradle 9，脚本里只接受 `gradle-8.*`。
+
+### local.properties 的反斜杠
+
+Windows 路径 `C:\Users\...` 里的 `\U` 是 Java properties 的非法转义，
+会导致 `java.io.IOException: 文件名、目录名或卷标语法不正确`。
+**必须用正斜杠**：`sdk.dir=C:/Users/PC/AppData/Local/Android/Sdk`
+
+### Android SDK 版本
+
+本机只装了 platform 36，所以 `android/variables.gradle` 里
+`compileSdkVersion` / `targetSdkVersion` 都设成 36（原模板是 35）。
+
+### Electron 下载
+
+需要镜像：
+```powershell
+$env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'
+$env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-builder-binaries/'
+```
+
+### 图标尺寸
+
+`electron-builder` 要求 Windows 图标至少 256×256。
+上游的 `favicon.ico` 只有 32×32，会直接报错。现用 1700×1700 的 PNG。
+
+## 六、测试脚本的坑
+
+写 Playwright 验证脚本时踩过的：
+
+| 坑 | 表现 | 解法 |
+| --- | --- | --- |
+| 无限画布坐标 | `board-host-svg` 的 boundingBox x 为负，鼠标点空 | 用 `.viewport-container` 算中心 |
+| 工具状态持久化 | 上次测试停在绘制模式，下次拖拽行为异常 | `localStorage.clear()` + reload |
+| 节点属性名 | `[plait-mindmap="true"]` 匹配不到 | 实际是 `<g plait-mind="true">` |
+| 节点计数 | 数 `[plait-mind]` 恒为 1 | 所有节点在同一 `<g>` 内，要读数据模型 |
+| 数据模型类型 | 根是 `mind`，子节点是 `mind_child` | 用 `type.startsWith('mind')` |
+| 串行场景污染 | 场景 2 单独跑通过、串起来失败 | 每个场景用独立 page/context |
+| 环境变量 | `ELECTRON_RUN_AS_NODE=1` 让 Electron 退化成纯 Node | 启动前 `delete env.ELECTRON_RUN_AS_NODE` |
+
+## 七、格式检查的既有问题
+
+`npm run format:check` 在 Windows 上会报 **182 个文件**格式错误（实测，全仓 199 个文件）。
+
+**主因**：`core.autocrlf=true` 检出为 CRLF，而 oxfmt 期望 LF。
+仓库没有 `.gitattributes` 管行尾，所以无解。
+上游 CI 在 Ubuntu 上跑（LF 检出），从未暴露。
+
+**这是既有问题，与功能改动无关，不要试图"修复"它**
+（除非另开一个专门统一行尾的任务——那会污染整个 diff）。
+
+**但注意例外**：新增或**修改过**的文件应保持真正的格式正确。
+判断某个文件是"真格式问题"还是"仅 CRLF 差异"的方法（Windows PowerShell 可用）：
+
+```powershell
+# 建临时目录，只放待查文件（不要把 .oxfmtrc.json 拷进去，
+# 否则它自身的 CRLF 会一直出现在报告里，污染判断）
+$tmp = ".fmtcheck-tmp"
+New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+
+$f = "packages\drawnix\src\drawnix.tsx"
+$content = (Get-Content $f -Raw) -replace "`r`n", "`n"
+[System.IO.File]::WriteAllText((Join-Path $tmp (Split-Path $f -Leaf)), $content)
+
+# 用项目根的配置检查临时目录
+npx oxfmt --check --config .oxfmtrc.json $tmp
+
+Remove-Item $tmp -Recurse -Force
+```
+
+- 有报错 → 真实格式问题，`npx oxfmt <文件>` 修掉
+- 显示 "All matched files use correct format" → 仅 CRLF 差异，不用管
+
+**已修过的文件**（都是本 fork 新增或改过的）：
+`mind-node-shortcuts.tsx`、`mobile-verify.js`、`startup-profile.js`、
+`icons.tsx`、`drawnix.tsx`、`keyboard-inset.ts`、`text-editing.ts`、
+`mobile-keyboard-viewport.tsx`、`env.ts`、`mobile-keyboard-layout-verify.js`、
+`edit-text-button.tsx`、`save-as-dialog.tsx`、`json.ts`、`mobile-save-as-verify.js`、
+`with-mobile-hide-builtin-add.ts`。
+
+## 八、安全设计（不要削弱）
+
+桌面端渲染进程的配置是有意为之：
+
+```js
+contextIsolation: true,
+nodeIntegration: false,
+sandbox: true,
+```
+
+preload 只暴露三个方法：`openFile` / `saveFile` / `openExternal`。
+
+外链在**两处**拦截：
+- `setWindowOpenHandler`：拦 `target="_blank"` 和 `window.open`
+- `will-navigate`：拦页内导航（比如用户插入的超链接被点击）
+
+两处都要保留，少一处就会出现"点链接把应用窗口导航走"。
+`desktop-smoke.js` 有对应断言。
