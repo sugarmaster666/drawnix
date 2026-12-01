@@ -34,7 +34,21 @@ const log = (ok, label, extra = '') => {
   try {
     const page = await app.firstWindow();
     await page.waitForSelector('.board-host-svg', { timeout: 20000 });
-    await page.evaluate(() => localStorage.clear());
+    // 应用把画布存进 IndexedDB（localforage），只清 localStorage 不够——
+    // 上次跑残留的画布会带着旧根节点文字，导致「根节点已改为 X」这条断言假失败。
+    await page.evaluate(async () => {
+      localStorage.clear();
+      const dbs = await indexedDB.databases?.();
+      await Promise.all(
+        (dbs ?? []).map(
+          (db) =>
+            new Promise((resolve) => {
+              const req = indexedDB.deleteDatabase(db.name);
+              req.onsuccess = req.onerror = req.onblocked = () => resolve();
+            })
+        )
+      );
+    });
     await page.reload();
     await page.waitForSelector('.board-host-svg', { timeout: 20000 });
     await page.waitForTimeout(900);
@@ -61,13 +75,36 @@ const log = (ok, label, extra = '') => {
     await page.mouse.up();
     await page.waitForTimeout(1000);
 
-    await page.mouse.dblclick(cx, cy);
-    await page.waitForTimeout(700);
-    await page.keyboard.press('Control+A');
+    // 双击进入编辑在某些环境下不稳定（焦点没落到 contenteditable），
+    // 改用属性工具栏的「编辑文字」按钮——这是项目里统一的显式入口。
+    await page.locator('[plait-mind]').first().click({ force: true });
+    await page.waitForTimeout(600);
+    const editBtn = page.getByRole('button', { name: /编辑文字/ });
+    if ((await editBtn.count()) > 0) {
+      await editBtn.first().click({ force: true });
+      await page.waitForTimeout(800);
+    } else {
+      await page.locator('[plait-mind]').first().dblclick({ force: true });
+      await page.waitForTimeout(800);
+    }
+    // 全选当前段落内容再覆盖输入。
+    // ⚠️ 不能用 `Control+A`：plait 的快捷键会拦截它（在全选与"选中所有元素"之间冲突），
+    // 实测按下后并没有选中文本，输入变成追加。改用 DOM Range 直接选。
+    await page.evaluate(() => {
+      const ce = document.querySelector('[contenteditable="true"]');
+      if (!ce) return;
+      ce.focus();
+      const range = document.createRange();
+      range.selectNodeContents(ce);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await page.waitForTimeout(150);
     await page.keyboard.type('结果清单');
     await page.waitForTimeout(400);
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(900);
 
     const rootText = await page.evaluate(() => {
       const b = window.__PLAIT_BOARD_FOR_TEST__;

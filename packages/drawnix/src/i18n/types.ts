@@ -71,6 +71,10 @@ export interface Translations {
   'general.moreOptions': string;
   'general.duplicate': string;
   'general.delete': string;
+  'general.copyNode': string;
+  'general.pasteNode': string;
+  'toast.copiedNode': string;
+  'toast.pastedNode': string;
   'general.copyToClipboard': string;
   'general.copyToClipboard.svg': string;
   'general.copyToClipboard.png': string;
@@ -136,6 +140,11 @@ export interface Translations {
   'saveAs.fileNamePlaceholder': string;
   'saveAs.cancel': string;
   'saveAs.ok': string;
+
+  // Save toast feedback
+  'toast.savedToFile': string;
+  'toast.savedToFileAndroid': string;
+  'toast.savedAsFile': string;
 
   // Link popup items
   'popupLink.delLink': string;

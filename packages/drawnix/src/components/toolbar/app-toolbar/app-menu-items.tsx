@@ -15,22 +15,43 @@ import { EVENT } from '../../../constants';
 import { getShortcutKey } from '../../../utils/common';
 import { isCapacitor } from '../../../platform/env';
 
+/**
+ * 「保存到本文件」。
+ *
+ * 安卓（Capacitor）没有文件句柄概念——每保存一次都是新文件，
+ * 所以这里不能像桌面/浏览器那样靠 `appState.fileHandle` 判断是否可用，
+ * 否则安卓上这个菜单项会直接不渲染（用户反馈：保存过一次它就消失了）。
+ *
+ * 两个端的语义差异（用户要求对齐）：
+ * - 桌面/浏览器：已有句柄 → 原地覆写；没有句柄 → 等同于另存为
+ * - 安卓：没有句柄 → 走系统保存面板（与另存为一致）
+ * 保存后统一给 Toast 反馈。
+ */
 export const SaveToFile = () => {
   const board = useBoard();
-  const { appState, setAppState } = useDrawnix();
+  const { appState, setAppState, showToast } = useDrawnix();
   const { t } = useI18n();
-  if (!appState.fileHandle) {
-    return null;
-  }
+  const isAndroid = isCapacitor();
+
+  // 桌面/浏览器没有句柄时，「保存到本文件」语义上就是另存为，仍然可用
   return (
     <MenuItem
       data-testid="save-button"
       onSelect={() => {
-        saveJSON(board, appState.fileHandle).then(({ fileHandle }) => {
+        const saving = appState.fileHandle
+          ? saveJSON(board, appState.fileHandle)
+          : saveAsJSON(board);
+        saving.then(({ fileHandle }) => {
           setAppState((currentAppState) => ({
             ...currentAppState,
             fileHandle,
           }));
+          showToast({
+            type: 'success',
+            message: t('toast.savedToFile'),
+            // 安卓每次都落到新文件，明确告诉用户去哪找
+            description: isAndroid ? t('toast.savedToFileAndroid') : undefined,
+          });
         });
       }}
       icon={SaveFileIcon}
@@ -45,7 +66,7 @@ SaveToFile.displayName = 'SaveToFile';
 
 export const SaveAsFile = () => {
   const board = useBoard();
-  const { setAppState } = useDrawnix();
+  const { setAppState, showToast } = useDrawnix();
   const { t } = useI18n();
   return (
     <MenuItem
@@ -66,6 +87,10 @@ export const SaveAsFile = () => {
             ...currentAppState,
             fileHandle,
           }));
+          showToast({
+            type: 'success',
+            message: t('toast.savedAsFile'),
+          });
         });
       }}
       icon={SaveFileIcon}

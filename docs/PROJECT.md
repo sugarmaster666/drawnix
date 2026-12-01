@@ -149,9 +149,10 @@ Android WebView **不处理 `blob:` URL 的下载**——`DownloadListener` 拿�
 | `theme-toolbar.tsx` | 右下 | 隐藏 | CSS `absolute`（index.scss） | 主题切换 |
 | `pencil-mode-toolbar.tsx` | 顶部下方 | 同左 | CSS `absolute`（index.scss） | 手写笔模式下才显示 |
 | `popup-toolbar/` | 跟随选中元素右侧 | **节点正上方**（编辑时收起） | **floating-ui inline style** | 编辑文字、字号、颜色、填充、链接 |
-| `mind-node-shortcuts.tsx` | 不渲染 | **固定右下角**（键盘弹出时上移） | **CSS `absolute`** | **本地新增**：移动端加子/同级节点 |
+| `mind-node-shortcuts.tsx` | 不渲染 | **固定右下角**（键盘弹出时上移） | **CSS `absolute`** | **本地新增**：加子/加同级 + 复制/粘贴 |
 | `mobile-keyboard-viewport.tsx` | 不渲染 | 无渲染 | — | **本地新增**：键盘弹出时平移画布，把编辑中的节点拉进可见区（含横向） |
 | `with-mobile-hide-builtin-add.ts` | 不启用 | 启用 | — | **本地新增**：拦截被隐藏的内置「+」的点击 |
+| `node-clipboard.ts` | 常驻 | 常驻 | 内存 | **本地新增**：节点复制/粘贴（移动端改层级的主要手段） |
 | `save-as-dialog/` | 不弹 | Capacitor 下弹出 | floating-ui Dialog | **本地新增**：另存为前确认文件名 |
 
 > 前 5 组在 `styles/index.scss` 里有 `position: absolute` 块；

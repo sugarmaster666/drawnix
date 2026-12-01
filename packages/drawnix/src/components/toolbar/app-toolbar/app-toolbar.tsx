@@ -100,6 +100,11 @@ export const AppToolbar = () => {
           }}
           disabled={isRedoDisabled}
         />
+        {/*
+          复制 / 粘贴不放在这里：点按过程中 plait 会把 selection 清空或重算，
+          底部工具栏读到的选中态不可靠，粘贴容易落到根层级。
+          它们放在选中节点时出现的 .mind-node-shortcuts 里（上下文明确）。
+        */}
         {selectedElements.length > 0 && (
           <ToolButton
             className="duplicate"

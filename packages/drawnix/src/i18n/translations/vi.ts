@@ -66,6 +66,10 @@ const viTranslations: Translations = {
   'general.menu': 'Menu ứng dụng',
   'general.moreOptions': 'Tùy chọn khác',
   'general.duplicate': 'Nhân bản',
+  'general.copyNode': 'Sao chép nút',
+  'general.pasteNode': 'Dán làm nút con',
+  'toast.copiedNode': 'Đã sao chép nút',
+  'toast.pastedNode': 'Đã dán',
   'general.delete': 'Xóa',
 
   'general.copyToClipboard': 'Sao chép vào bộ nhớ tạm',
@@ -131,6 +135,11 @@ const viTranslations: Translations = {
   'saveAs.fileNamePlaceholder': 'Nhập tên tệp',
   'saveAs.cancel': 'Hủy',
   'saveAs.ok': 'Lưu',
+
+  // Save toast feedback
+  'toast.savedToFile': 'Đã lưu',
+  'toast.savedToFileAndroid': 'Đã lưu qua hộp thoại lưu của hệ thống',
+  'toast.savedAsFile': 'Đã lưu thành tệp mới',
 
   // Link popup items
   'popupLink.delLink': 'Xóa liên kết',

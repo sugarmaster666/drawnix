@@ -3,13 +3,19 @@ import classNames from 'classnames';
 import { ATTACHED_ELEMENT_CLASS_NAME, getSelectedElements } from '@plait/core';
 import { MindElement, MindTransforms, PlaitMind, PlaitMindBoard } from '@plait/mind';
 import { AbstractNode } from '@plait/layouts';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Island } from '../island';
 import Stack from '../stack';
 import { ToolButton } from '../tool-button';
-import { AddChildNodeIcon, AddSiblingNodeIcon } from '../icons';
+import { AddChildNodeIcon, AddSiblingNodeIcon, CopyNodeIcon, PasteNodeIcon } from '../icons';
 import { useDrawnix } from '../../hooks/use-drawnix';
 import { useI18n } from '../../i18n';
+import {
+  copySelectedElements,
+  getNodeClipboard,
+  pasteElements,
+  subscribeNodeClipboard,
+} from '../../platform/node-clipboard';
 import './mind-node-shortcuts.scss';
 
 /** 与底部工具栏之间留出的空隙 */
@@ -32,9 +38,16 @@ const BOTTOM_BARS_GAP = 8;
  */
 export const MindNodeShortcuts = () => {
   const board = useBoard();
-  const { appState } = useDrawnix();
+  const { appState, showToast } = useDrawnix();
   const { t } = useI18n();
   const isMobile = appState.isMobile;
+  // 剪贴板是模块级状态，用 useSyncExternalStore 让「粘贴」按钮跟着出现/消失
+  const clipboard = useSyncExternalStore(
+    subscribeNodeClipboard,
+    getNodeClipboard,
+    getNodeClipboard
+  );
+  const canPaste = !!clipboard && clipboard.elements.length > 0;
 
   const selectedElements = getSelectedElements(board);
   const single = selectedElements.length === 1 ? selectedElements[0] : null;
@@ -104,6 +117,38 @@ export const MindNodeShortcuts = () => {
             aria-label={t('general.addSiblingNode')}
             onPointerUp={() => {
               MindTransforms.insertSiblingNode(mindBoard, mindTarget!);
+            }}
+          />
+        )}
+        {/*
+          复制 / 粘贴放在这里而不是底部工具栏：
+          这里的 `mindTarget` 就是当前选中的节点，上下文明确；
+          底部工具栏的选中态在点按过程中会被 plait 清空，拿它做粘贴目标不可靠。
+        */}
+        <ToolButton
+          type="icon"
+          icon={CopyNodeIcon}
+          visible={true}
+          title={t('general.copyNode')}
+          aria-label={t('general.copyNode')}
+          onPointerUp={() => {
+            if (copySelectedElements(board)) {
+              showToast({ type: 'success', message: t('toast.copiedNode') });
+            }
+          }}
+        />
+        {canPaste && (
+          <ToolButton
+            type="icon"
+            icon={PasteNodeIcon}
+            visible={true}
+            title={t('general.pasteNode')}
+            aria-label={t('general.pasteNode')}
+            onPointerUp={() => {
+              // 明确以当前选中节点为父节点，不依赖选中的实时状态
+              if (pasteElements(board, mindTarget!)) {
+                showToast({ type: 'success', message: t('toast.pastedNode') });
+              }
             }}
           />
         )}

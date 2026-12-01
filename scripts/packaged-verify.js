@@ -191,7 +191,7 @@ const inkMargins = async ({ pngBase64, rects }) => {
 
     // ---- ③ 导出 SVG / PNG ----
     const svgOut = path.join(OUT, 'export.svg');
-    await app.evaluate(({ dialog }, p) => {
+    await app.evaluate((_electron, p) => {
       globalThis.__NEXT_PATH__ = p;
     }, svgOut);
     await page.getByRole('button', { name: /应用菜单/ }).click();
@@ -202,7 +202,7 @@ const inkMargins = async ({ pngBase64, rects }) => {
     await page.waitForTimeout(2800);
 
     const pngOut = path.join(OUT, 'export.png');
-    await app.evaluate(({ dialog }, p) => {
+    await app.evaluate((_electron, p) => {
       globalThis.__NEXT_PATH__ = p;
     }, pngOut);
     await page.getByRole('button', { name: /应用菜单/ }).click();

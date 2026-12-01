@@ -422,6 +422,34 @@ export const TrashIcon = createIcon(
   </svg>
 );
 
+export const CopyNodeIcon = createIcon(
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+    <g strokeWidth="1.25">
+      <rect x="7" y="7" width="9.5" height="9.5" rx="2"></rect>
+      <path d="M12.5 4.5v-.4a1.6 1.6 0 0 0-1.6-1.6H5.1a1.6 1.6 0 0 0-1.6 1.6v5.8a1.6 1.6 0 0 0 1.6 1.6h.4"></path>
+    </g>
+  </svg>
+);
+
+export const CutNodeIcon = createIcon(
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+    <g strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="5.5" cy="14.5" r="2.2"></circle>
+      <circle cx="5.5" cy="5.5" r="2.2"></circle>
+      <path d="M7.3 6.9 16 15.5M7.3 13.1 16 4.5"></path>
+    </g>
+  </svg>
+);
+
+export const PasteNodeIcon = createIcon(
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+    <g strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7.5 4H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.5"></path>
+      <rect x="7.5" y="2.5" width="5" height="3" rx="1"></rect>
+    </g>
+  </svg>
+);
+
 export const DuplicateIcon = createIcon(
   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
     <g strokeWidth="1.25">

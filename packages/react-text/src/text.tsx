@@ -8,7 +8,7 @@ import {
   type ParagraphElement,
   type TextProps,
 } from '@plait/common';
-import React, { useCallback, useEffect, useState, CSSProperties } from 'react';
+import React, { useCallback, useEffect, useRef, useState, CSSProperties } from 'react';
 import { withHistory } from 'slate-history';
 import { withText } from './plugins/with-text';
 import { RenderElementPropsFor } from './custom-types';
@@ -17,6 +17,34 @@ import './styles/index.scss';
 import { LinkComponent, withInlineLink } from './plugins/with-link';
 
 export type TextComponentProps = TextProps;
+
+/** 递归把 slate 段落拍平成可比较的纯文本 */
+const flattenText = (node: unknown): string => {
+  if (!node || typeof node !== 'object') {
+    return '';
+  }
+  const record = node as { text?: unknown; children?: unknown };
+  if (typeof record.text === 'string') {
+    return record.text;
+  }
+  if (Array.isArray(record.children)) {
+    return record.children.map(flattenText).join('');
+  }
+  return '';
+};
+
+/**
+ * 判断两段 slate 内容是否「文字相同」。
+ *
+ * plait 每次尺寸变化都会重建 topic 对象，引用必然不同，
+ * 但文字没变时不该把整棵 Slate 子树推倒重建——那正是中文输入闪回的来源。
+ */
+const isSameTextContent = (a: unknown, b: unknown) => {
+  if (a === b) {
+    return true;
+  }
+  return flattenText(a) === flattenText(b) && flattenText(a) !== '';
+};
 
 export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) => {
   const { text, readonly, onChange, onComposition, afterInit } = props;
@@ -31,8 +59,28 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
     return editor;
   });
 
+  /**
+   * 输入法（IME）合成状态。
+   *
+   * 安卓上打中文时，系统输入法会先走 composition，再把最终文字「上屏」。
+   * 这期间 plait 会反复用 `getSize()` 算出的尺寸回调 `onChange`，
+   * 而 `onChange` 又把当前编辑内容回写成新的 `text` prop 传回来——
+   * 于是外层每次重渲染都会命中下面的同步逻辑，把 `editor.children` 整体替换，
+   * 视觉上表现为**整段文字瞬间清空、只剩刚上屏的那个字**，约 0.3 秒后才恢复。
+   *
+   * 用 ref 而不是 state：合成标记只在事件里读写，不需要触发重渲染。
+   */
+  const composingRef = useRef(false);
+
   useEffect(() => {
+    if (composingRef.current) {
+      return;
+    }
     if (text === editor.children[0]) {
+      return;
+    }
+    // 内容确实变了但语义相同（仅引用不同）时不必重建整棵子树
+    if (isSameTextContent(text, editor.children[0])) {
       return;
     }
     editor.children = [text];
@@ -80,11 +128,13 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
         renderLeaf={renderLeaf}
         readOnly={readonly === undefined ? true : readonly}
         onCompositionStart={(event) => {
+          composingRef.current = true;
           if (onComposition) {
             onComposition(event as unknown as CompositionEvent);
           }
         }}
         onCompositionUpdate={(event) => {
+          composingRef.current = true;
           if (onComposition) {
             onComposition(event as unknown as CompositionEvent);
           }
@@ -93,6 +143,12 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
           if (onComposition) {
             onComposition(event as unknown as CompositionEvent);
           }
+          // 合成结束后再放开外部同步，让上屏后的最终内容走一次正常对齐。
+          // 用微任务而不是同步赋值：compositionend 之后浏览器还会补一次 input 事件，
+          // 同步放开会让那一次输入又被当成「外部变更」重建子树。
+          queueMicrotask(() => {
+            composingRef.current = false;
+          });
         }}
         onKeyDown={onKeyDown}
       />

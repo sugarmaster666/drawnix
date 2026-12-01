@@ -65,6 +65,10 @@ const arTranslations: Translations = {
   'general.menu': 'قائمة التطبيق',
   'general.moreOptions': 'خيارات إضافية',
   'general.duplicate': 'تكرار',
+  'general.copyNode': 'نسخ العقدة',
+  'general.pasteNode': 'لصق كعقدة فرعية',
+  'toast.copiedNode': 'تم نسخ العقدة',
+  'toast.pastedNode': 'تم اللصق',
   'general.delete': 'حذف',
 
   // Language
@@ -130,6 +134,11 @@ const arTranslations: Translations = {
   'saveAs.fileNamePlaceholder': 'أدخل اسم الملف',
   'saveAs.cancel': 'إلغاء',
   'saveAs.ok': 'حفظ',
+
+  // Save toast feedback
+  'toast.savedToFile': 'تم الحفظ',
+  'toast.savedToFileAndroid': 'تم الحفظ عبر نافذة الحفظ في النظام',
+  'toast.savedAsFile': 'تم الحفظ كملف جديد',
 
   // Link popup items
   'popupLink.delLink': 'حذف الرابط',

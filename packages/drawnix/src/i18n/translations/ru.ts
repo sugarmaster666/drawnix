@@ -66,6 +66,10 @@ const ruTranslations: Translations = {
   'general.menu': 'Меню приложения',
   'general.moreOptions': 'Дополнительно',
   'general.duplicate': 'Дублировать',
+  'general.copyNode': 'Копировать узел',
+  'general.pasteNode': 'Вставить как дочерний узел',
+  'toast.copiedNode': 'Узел скопирован',
+  'toast.pastedNode': 'Вставлено',
   'general.delete': 'Удалить',
 
   'general.copyToClipboard': 'Копировать в буфер обмена',
@@ -132,6 +136,11 @@ const ruTranslations: Translations = {
   'saveAs.fileNamePlaceholder': 'Введите имя файла',
   'saveAs.cancel': 'Отмена',
   'saveAs.ok': 'Сохранить',
+
+  // Save toast feedback
+  'toast.savedToFile': 'Сохранено',
+  'toast.savedToFileAndroid': 'Сохранено через системное окно сохранения',
+  'toast.savedAsFile': 'Сохранено как новый файл',
 
   // Link popup items
   'popupLink.delLink': 'Удалить ссылку',

@@ -41,7 +41,19 @@ const createMindWithRootText = async (page, text) => {
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: /编辑文字/ }).click();
   await page.waitForTimeout(900);
-  await page.keyboard.press('Control+A');
+  // 用 DOM Range 全选，不用 Control+A：
+  // plait 会拦截这个快捷键（与"选中所有元素"冲突），按下后文本并未被选中。
+  await page.evaluate(() => {
+    const ce = document.querySelector('[contenteditable="true"]');
+    if (!ce) return;
+    ce.focus();
+    const range = document.createRange();
+    range.selectNodeContents(ce);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.waitForTimeout(150);
   await page.keyboard.type(text);
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');

@@ -19,7 +19,7 @@ import './save-as-dialog.scss';
  */
 export const SaveAsDialog = ({ container }: { container: HTMLElement | null }) => {
   const board = useBoard();
-  const { appState, setAppState } = useDrawnix();
+  const { appState, setAppState, showToast } = useDrawnix();
   const { t } = useI18n();
   const [name, setName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -50,6 +50,10 @@ export const SaveAsDialog = ({ container }: { container: HTMLElement | null }) =
         ...currentAppState,
         fileHandle,
       }));
+      showToast({
+        type: 'success',
+        message: t('toast.savedAsFile'),
+      });
     });
   };
 

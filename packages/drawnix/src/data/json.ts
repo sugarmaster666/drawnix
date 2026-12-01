@@ -119,9 +119,8 @@ const getHandleBaseName = (handle: FileSystemHandle, fallback: string): string =
 export const loadFromJSON = async (board: PlaitBoard) => {
   const file = await fileOpen({
     description: 'Drawnix files',
-    // ToDo: Be over-permissive until https://bugs.webkit.org/show_bug.cgi?id=34442
-    // gets resolved. Else, iOS users cannot open `.drawnix` files.
-    // extensions: ["json", "drawnix", "png", "svg"],
+    // 只让用户看到能打开的文件类型（用户反馈：打开对话框里混着图片/压缩包）
+    extensions: ['drawnix'],
   });
   const fileHandle = (file as FileWithHandle).handle || null;
   const data = await loadFromBlob(board, await normalizeFile(file));

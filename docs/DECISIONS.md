@@ -254,6 +254,57 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
+### 决策：安卓中文输入「闪回」的根因与修法
+
+**现象**（用户反馈）：安卓上打中文，字上屏那一瞬间节点里**其他文字全部消失**，
+只剩刚打的那个字，约 0.3 秒后恢复。节点宽度不变，且只在单行时明显。
+
+**根因**：`packages/react-text/src/text.tsx` 里有个 `useEffect`，
+当外部 `text` prop 变化时执行 `editor.children = [text]; editor.onChange()`，
+把整棵 Slate 子树推倒重建。
+
+而 IME 合成期间 plait 会反复用 `getSize()` 的尺寸回调 `onChange`
+（`plait-common` 里那句注释 "invoking onChange asap to avoid blinking on typing chinese"
+就是上游为此打的补丁），于是 `text` 每次都被当成"外部变更"回写，
+触发一次整子树重建 → 视觉上就是闪回。
+
+**修法**（两处，缺一不可）：
+
+1. 用 `composingRef` 标记 IME 合成中，合成期间**跳过**外部同步。
+   用 ref 而不是 state：这个标记只在事件里读写，不需要触发重渲染。
+   `compositionend` 后用 `queueMicrotask` 再放开——浏览器在 end 之后还会补一次
+   input 事件，同步放开会让那次输入又被当成外部变更。
+2. 加 `isSameTextContent()` 比较：文字没变只是引用变了时不重建子树。
+   plait 每次尺寸变化都会重建 topic 对象，引用必然不同。
+
+### 决策：保存反馈与文件类型过滤
+
+- 「保存到本文件」原来用 `if (!appState.fileHandle) return null` 隐藏自己。
+  **安卓永远拿不到句柄**（每次保存都是新文件），所以这个菜单项在安卓上
+  点一次就永久消失。改为：无句柄时语义等同另存为，始终可用。
+- 保存成功给 Toast：桌面/浏览器 `已保存`，安卓额外提示"已通过系统保存面板保存"。
+- 打开文件加 `extensions: ['drawnix']`，对话框里不再混着图片/压缩包。
+
+### 决策：节点复制/粘贴（移动端的"改变层级"）
+
+用户想要"拖拽节点改变层级"。实测发现 **drawnix 两端都没接入 plait 的 mind 拖拽链路**
+（`detectDropTarget` / `drawFakeDragNode` 等一个都没调用），所以这不是"移动端未适配"，
+而是从未实现。长按拖拽的落点判定尝试后未能稳定跑通，改用**剪切/复制 + 粘贴为子节点**
+达到同样效果，且实现更可靠。
+
+实现要点（`platform/node-clipboard.ts`）：
+
+- 剪贴板放**内存**，不用系统剪贴板：移动端没有 Ctrl+C/V，也拿不到稳定的原生读取权限
+- 用 plait 的 `buildClipboardData`（坐标平移到锚点）而不是 JSON 深拷贝，
+  否则粘贴会跑到很远的位置
+- 插入用 `board.pathRef` + `Transforms.insertNode`：
+  **每次插入后同级下标都会变**，复用固定路径只有第一个元素能插对
+- 克隆时**必须把 `type` 归一成 `mind_child`**：复制根节点时它的 type 是 `mind`，
+  直接插到别人下面会被 plait 当成独立根节点渲染
+- 按钮放在**选中节点时出现的快捷条**里，不放底部工具栏：
+  点按过程中 plait 会清空 selection，底部工具栏读到的选中态不可靠，
+  粘贴容易落到根层级。快捷条里的 `mindTarget` 是确定的。
+
 ## 五、构建环境
 
 ### JDK 版本
@@ -405,7 +456,7 @@ Remove-Item $tmp -Recurse -Force
 `icons.tsx`、`drawnix.tsx`、`keyboard-inset.ts`、`text-editing.ts`、
 `mobile-keyboard-viewport.tsx`、`env.ts`、`mobile-keyboard-layout-verify.js`、
 `edit-text-button.tsx`、`save-as-dialog.tsx`、`json.ts`、`mobile-save-as-verify.js`、
-`with-mobile-hide-builtin-add.ts`。
+`with-mobile-hide-builtin-add.ts`、`text.tsx`、`node-clipboard.ts`。
 
 ## 八、安全设计（不要削弱）
 

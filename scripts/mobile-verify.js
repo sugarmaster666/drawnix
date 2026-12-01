@@ -257,7 +257,18 @@ const log = (ok, label, extra = '') => {
   if ((await editButton.count()) > 0) {
     await editButton.first().click({ force: true });
     await page.waitForTimeout(700);
-    await page.keyboard.press('Control+A');
+    // DOM Range 全选（Control+A 会被 plait 的快捷键拦截，选不中文本）
+    await page.evaluate(() => {
+      const ce = document.querySelector('[contenteditable="true"]');
+      if (!ce) return;
+      ce.focus();
+      const range = document.createRange();
+      range.selectNodeContents(ce);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await page.waitForTimeout(150);
     await page.keyboard.type('来了来了来了来了');
     await page.waitForTimeout(800);
     await page.keyboard.press('Escape');
@@ -345,13 +356,18 @@ const log = (ok, label, extra = '') => {
       const buttonsAfter = await page.evaluate(
         () => document.querySelectorAll('.mind-node-shortcuts .tool-icon').length
       );
-      log(buttonsAfter === 2, '点击后新节点被选中（快捷条变为两个按钮）', `${buttonsAfter} 个`);
+      log(buttonsAfter >= 2, '点击后新节点被选中（快捷条出现）', `${buttonsAfter} 个`);
     }
 
     const buttonsAfter = await page.evaluate(
       () => document.querySelectorAll('.mind-node-shortcuts .tool-icon').length
     );
-    log(buttonsAfter === 2, '非根节点显示「加子节点 + 加同级节点」两个按钮', `${buttonsAfter} 个`);
+    // 非根节点：加子节点 + 加同级节点 + 复制 = 3 个（剪贴板为空时没有粘贴）
+    log(
+      buttonsAfter >= 3,
+      '非根节点快捷条含「加子节点 + 加同级节点 + 复制」',
+      `${buttonsAfter} 个`
+    );
 
     await page.screenshot({ path: `${OUT}/mobile-after-add-child.png` });
   }

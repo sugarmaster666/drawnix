@@ -67,6 +67,10 @@ const zhTranslations: Translations = {
   'general.moreOptions': '更多选项',
   'general.duplicate': '重复',
   'general.delete': '删除',
+  'general.copyNode': '复制节点',
+  'general.pasteNode': '粘贴为子节点',
+  'toast.copiedNode': '已复制节点',
+  'toast.pastedNode': '已粘贴',
 
   'general.copyToClipboard': '复制到剪贴板',
   'general.copyToClipboard.svg': 'SVG',
@@ -131,6 +135,11 @@ const zhTranslations: Translations = {
   'saveAs.fileNamePlaceholder': '输入文件名',
   'saveAs.cancel': '取消',
   'saveAs.ok': '保存',
+
+  // Save toast feedback
+  'toast.savedToFile': '已保存',
+  'toast.savedToFileAndroid': '已通过系统保存面板保存',
+  'toast.savedAsFile': '已另存为新文件',
 
   // Link popup items
   'popupLink.delLink': '移除连结',

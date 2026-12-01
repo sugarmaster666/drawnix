@@ -66,6 +66,10 @@ const enTranslations: Translations = {
   'general.menu': 'App Menu',
   'general.moreOptions': 'More Options',
   'general.duplicate': 'Duplicate',
+  'general.copyNode': 'Copy node',
+  'general.pasteNode': 'Paste as child node',
+  'toast.copiedNode': 'Node copied',
+  'toast.pastedNode': 'Pasted',
   'general.delete': 'Delete',
   'general.copyToClipboard': 'Copy to Clipboard',
   'general.copyToClipboard.svg': 'SVG',
@@ -129,6 +133,11 @@ const enTranslations: Translations = {
   'saveAs.fileNamePlaceholder': 'Enter a file name',
   'saveAs.cancel': 'Cancel',
   'saveAs.ok': 'Save',
+
+  // Save toast feedback
+  'toast.savedToFile': 'Saved',
+  'toast.savedToFileAndroid': 'Saved via the system save dialog',
+  'toast.savedAsFile': 'Saved as a new file',
 
   // Link popup items
   'popupLink.delLink': 'Delete Link',
