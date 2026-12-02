@@ -61,6 +61,15 @@ const readBundleSource = () => {
     log(source.includes('pickOpenFile'), '打开文件走 SAF（能拿到可写回的 URI）');
     log(source.includes('saf-uri'), '存在 SAF URI 句柄类型（保存可写回原文件）');
 
+    /*
+     * 打开/保存的选择器要停在上次用过的目录，用户不用每次重新翻。
+     * 这条是体验项，回归时容易在重构中丢掉。
+     */
+    log(
+      source.includes('drawnix_saf_last_location'),
+      '记住上次的目录位置（选择器停在那）'
+    );
+
     // 分享面板仍然保留给「另存为」
     log(source.includes('dialogTitle'), '「另存为」仍走系统分享面板（代码仍在）');
 

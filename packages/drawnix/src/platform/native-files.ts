@@ -73,6 +73,25 @@ export const clearSavedSaveLocation = () => forgetUri();
 /** 当前是否已经记住过保存位置（UI 可据此决定文案） */
 export const hasSavedSaveLocation = () => !!readSavedUri();
 
+/** 上次打开/保存过的位置，用于让 SAF 选择器停在同一目录 */
+const LAST_LOCATION_KEY = 'drawnix_saf_last_location';
+
+const readLastLocation = () => {
+  try {
+    return window.localStorage.getItem(LAST_LOCATION_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const rememberLastLocation = (uri: string) => {
+  try {
+    window.localStorage.setItem(LAST_LOCATION_KEY, uri);
+  } catch {
+    // ignore
+  }
+};
+
 /**
  * 打开一个 .drawnix 文件（SAF）。
  *
@@ -90,10 +109,16 @@ export const openDrawnixFile = async (): Promise<{
   if (getPlatform() !== 'android') {
     return null;
   }
-  const picked = await DrawnixSaf.pickOpenFile({ mimeType: '*/*' });
+  const picked = await DrawnixSaf.pickOpenFile({
+    mimeType: '*/*',
+    // 让选择器停在上次打开的目录，不用每次重新翻
+    initialUri: readLastLocation(),
+  });
   if (picked.canceled || !picked.uri || !picked.data) {
     return null;
   }
+  // 记下这次的位置，供下次打开时定位
+  rememberLastLocation(picked.uri);
   return {
     blob: base64ToBlob(picked.data, 'application/json'),
     name: picked.name ?? 'drawnix.drawnix',
@@ -158,15 +183,17 @@ export const saveFileSaf = async (
     }
   }
 
-  // 首次，或旧位置已失效：让用户选
+  // 首次，或旧位置已失效：让用户选。选择器停在上次用过的目录。
   const picked = await DrawnixSaf.pickSaveFile({
     fileName: baseName,
     mimeType: mimeType || 'application/octet-stream',
+    initialUri: readLastLocation(),
   });
   if (picked.canceled || !picked.uri) {
     return { pickedNewLocation: true, fileName: baseName, canceled: true };
   }
   rememberUri(picked.uri, picked.name ?? baseName);
+  rememberLastLocation(picked.uri);
 
   // 选完立刻写入内容（用户期待点「保存」后文件就已经存在）
   await DrawnixSaf.writeToUri({ uri: picked.uri, data });

@@ -40,6 +40,9 @@ public class DrawnixSafPlugin extends Plugin {
      * 只能重新弹框问位置，用户看到的就是「打开一个文件再保存还弹窗」。
      *
      * SAF 能拿到 URI，配合持久授权，后续保存就能直接覆写这个文件。
+     *
+     * `initialUri`：上次用过的位置。传进去后系统选择器会直接停在那，
+     * 不用每次都从"最近文件"翻起。
      */
     @PluginMethod
     public void pickOpenFile(PluginCall call) {
@@ -47,7 +50,47 @@ public class DrawnixSafPlugin extends Plugin {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mimeType);
+        applyInitialUri(intent, call.getString("initialUri"));
         startActivityForResult(call, intent, "handlePickOpenFile");
+    }
+
+    /**
+     * 把「上次的位置」塞进 Intent。
+     *
+     * SAF 的初始位置只认**文档 URI**；如果拿到的是单个文件的 URI
+     * （`content://.../document/...`），需要先取它的父目录，
+     * 否则系统会忽略这个提示、退回到默认位置。
+     */
+    private void applyInitialUri(Intent intent, String initialUri) {
+        if (initialUri == null || initialUri.isEmpty()) {
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(initialUri);
+            Uri target = uri;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                try (
+                    android.database.Cursor cursor = getContext()
+                        .getContentResolver()
+                        .query(uri, null, null, null, null)
+                ) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        // "parent" 是 DocumentsContract 的列名常量，但它不是 public API，
+                        // 各版本 SDK 未必导出，所以直接用字面量。
+                        int idx = cursor.getColumnIndex("parent");
+                        if (idx >= 0) {
+                            String parent = cursor.getString(idx);
+                            if (parent != null && !parent.isEmpty()) {
+                                target = Uri.parse(parent);
+                            }
+                        }
+                    }
+                }
+            }
+            intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, target);
+        } catch (Exception ignored) {
+            // 拿不到初始位置不影响打开文件，系统会退回默认位置
+        }
     }
 
     @ActivityCallback
@@ -118,6 +161,8 @@ public class DrawnixSafPlugin extends Plugin {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mimeType);
         intent.putExtra(Intent.EXTRA_TITLE, fileName);
+        // 同样停在「上次的位置」，省得每次重新找目录
+        applyInitialUri(intent, call.getString("initialUri"));
 
         startActivityForResult(call, intent, "handlePickSaveFile");
     }
