@@ -22,13 +22,24 @@ export type SafPickResult = {
   name?: string;
 };
 
+export type SafOpenResult = {
+  canceled: boolean;
+  uri?: string;
+  name?: string;
+  /** base64 编码的文件内容 */
+  data?: string;
+};
+
 export type SafWriteResult = {
   success: boolean;
   name?: string;
 };
 
 export interface DrawnixSafPlugin {
+  /** 选一个保存位置（ACTION_CREATE_DOCUMENT） */
   pickSaveFile(options: { fileName: string; mimeType?: string }): Promise<SafPickResult>;
+  /** 打开一个已有文件（ACTION_OPEN_DOCUMENT），返回自带持久授权的 URI */
+  pickOpenFile(options?: { mimeType?: string }): Promise<SafOpenResult>;
   writeToUri(options: { uri: string; data: string }): Promise<SafWriteResult>;
   canWrite(options: { uri: string }): Promise<{ ok: boolean }>;
 }

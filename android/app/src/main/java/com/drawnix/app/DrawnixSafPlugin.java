@@ -33,6 +33,79 @@ public class DrawnixSafPlugin extends Plugin {
     private static final String JSON_MIME = "application/octet-stream";
 
     /**
+     * 让用户打开一个已有文件（系统「打开文件」对话框）。
+     *
+     * 为什么必须走原生：`<input type="file">` 在 WebView 里只给 JS 一个 File 对象，
+     * **拿不到 content:// URI**，于是「打开后保存」就无法写回原文件——
+     * 只能重新弹框问位置，用户看到的就是「打开一个文件再保存还弹窗」。
+     *
+     * SAF 能拿到 URI，配合持久授权，后续保存就能直接覆写这个文件。
+     */
+    @PluginMethod
+    public void pickOpenFile(PluginCall call) {
+        String mimeType = call.getString("mimeType", "*/*");
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mimeType);
+        startActivityForResult(call, intent, "handlePickOpenFile");
+    }
+
+    @ActivityCallback
+    private void handlePickOpenFile(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject ret = new JSObject();
+            ret.put("canceled", true);
+            call.resolve(ret);
+            return;
+        }
+        Uri uri = result.getData().getData();
+        if (uri == null) {
+            call.reject("没有拿到文件位置");
+            return;
+        }
+        // 申请持久读写权限，让「打开后保存」能写回原文件、且重启后仍有效
+        try {
+            getContext()
+                .getContentResolver()
+                .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+            // 有些 provider 只给临时授权，本次可用即可
+        }
+
+        try {
+            byte[] bytes = readAllBytes(uri);
+            JSObject ret = new JSObject();
+            ret.put("canceled", false);
+            ret.put("uri", uri.toString());
+            ret.put("name", queryDisplayName(uri));
+            ret.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("读取失败: " + e.getMessage(), e);
+        }
+    }
+
+    private byte[] readAllBytes(Uri uri) throws Exception {
+        try (
+            java.io.InputStream in = getContext().getContentResolver().openInputStream(uri);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()
+        ) {
+            if (in == null) {
+                throw new Exception("无法打开输入流");
+            }
+            byte[] buffer = new byte[8192];
+            int len;
+            while ((len = in.read(buffer)) != -1) {
+                out.write(buffer, 0, len);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    /**
      * 让用户选一个保存位置（系统「保存文件」对话框）。
      * 返回 content:// URI —— 这个 URI 带持久权限，可以留到下次用。
      */

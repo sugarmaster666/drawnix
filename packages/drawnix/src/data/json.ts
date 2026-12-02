@@ -1,6 +1,12 @@
 import { PlaitBoard } from '@plait/core';
 import { MIME_TYPES, VERSIONS } from '../constants';
-import { fileOpen, fileSave, isNativePathHandle, type FileSystemHandle } from './filesystem';
+import {
+  fileOpen,
+  fileSave,
+  isNativePathHandle,
+  isSafUriHandle,
+  type FileSystemHandle,
+} from './filesystem';
 import { DrawnixExportedData, DrawnixExportedType } from './types';
 import { loadFromBlob, normalizeFile } from './blob';
 
@@ -118,6 +124,9 @@ const getHandleBaseName = (handle: FileSystemHandle, fallback: string): string =
   if (isNativePathHandle(handle)) {
     const base = handle.filePath.split(/[\\/]/).pop() ?? fallback;
     return base.replace(/\.drawnix$/i, '');
+  }
+  if (isSafUriHandle(handle)) {
+    return handle.fileName.replace(/\.drawnix$/i, '') || fallback;
   }
   const name = (handle as FileSystemFileHandle).name;
   return name ? name.replace(/\.drawnix$/i, '') : fallback;

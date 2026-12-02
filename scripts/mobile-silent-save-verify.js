@@ -52,6 +52,15 @@ const readBundleSource = () => {
     // 「保存」必须走 SAF 插件（首次选位置、之后覆写同一 URI）
     log(source.includes('DrawnixSaf'), '构建产物里存在 SAF 插件调用（保存走系统选位置）');
     log(source.includes('drawnix_saf_save_uri'), '构建产物里存在「记住保存位置」的存储键');
+
+    /*
+     * 关键：打开文件也必须走 SAF。
+     * 若打开走 `<input type="file">`，JS 拿不到 content:// URI，
+     * 「打开一个文件再保存」就只能重新弹框问位置 —— 这正是用户报的问题。
+     */
+    log(source.includes('pickOpenFile'), '打开文件走 SAF（能拿到可写回的 URI）');
+    log(source.includes('saf-uri'), '存在 SAF URI 句柄类型（保存可写回原文件）');
+
     // 分享面板仍然保留给「另存为」
     log(source.includes('dialogTitle'), '「另存为」仍走系统分享面板（代码仍在）');
 

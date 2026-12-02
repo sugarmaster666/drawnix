@@ -6,6 +6,8 @@ export {
   fileOpen,
   fileSave,
   isNativePathHandle,
+  isSafUriHandle,
   type FileSystemHandle,
   type NativePathHandle,
+  type SafUriHandle,
 } from '../platform/file-system';

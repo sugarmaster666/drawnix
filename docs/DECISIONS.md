@@ -254,6 +254,32 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
+### 决策：Android「打开文件后保存」必须写回原文件
+
+**用户报的问题**：打开一个 `.drawnix` 文件，再点「保存到本文件」还会弹框，
+再点一次还是弹——"你根本没实现"。
+
+**根因**：Android 上的打开走的是 `<input type="file">`。
+它只给 JS 一个 `File` 对象，**拿不到 `content://` URI**。
+所以 App 根本不知道这个文件在磁盘的哪里，保存时只能重新问位置。
+
+**修法**：打开也走 SAF（`ACTION_OPEN_DOCUMENT`）：
+
+```
+pickOpenFile()  → 用户选文件 → 拿到 content:// URI + 持久读写授权
+                → 把 URI 包成 saf-uri 类型的句柄塞进 File.handle
+fileSave()      → 检测到 saf-uri 句柄 → 直接 writeToUri 覆写
+                → 全程零弹窗
+```
+
+`File.handle` 是 browser-fs-access 的既有约定（Electron 的 NativePathHandle 也用它），
+SAF 只是新增一种句柄类型 `{ __drawnixHandle: 'saf-uri', uri, fileName }`。
+
+**三条保存路径的优先级**（`fileSave` 里）：
+1. 有 `saf-uri` 句柄 → 直接覆写（打开过的文件，零 UI）
+2. `silent` → `saveFileSaf`（首次选位置并记住，之后覆写）
+3. 否则 → `saveFileToDevice`（分享面板，「另存为 / 导出」）
+
 ### 决策：Android「保存」用 SAF 记住位置，之后静默覆写
 
 **用户要的效果**：第一次弹文件夹选保存地址，之后每次保存都静默写回那个地址，

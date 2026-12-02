@@ -19,7 +19,7 @@
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
-import { blobToBase64 } from './binary';
+import { blobToBase64, base64ToBlob } from './binary';
 import { DrawnixSaf } from './drawnix-saf';
 
 /** 宿主平台。抽成函数方便测试替换，也避免各处重复 import */
@@ -72,6 +72,48 @@ export const clearSavedSaveLocation = () => forgetUri();
 
 /** 当前是否已经记住过保存位置（UI 可据此决定文案） */
 export const hasSavedSaveLocation = () => !!readSavedUri();
+
+/**
+ * 打开一个 .drawnix 文件（SAF）。
+ *
+ * 返回的 handle 里带着 `content://` URI —— **这就是「保存」的目标**。
+ * 所以「打开文件 → 点保存」会直接覆写原文件、完全不弹窗，
+ * 这正是用户的期望。
+ */
+export const openDrawnixFile = async (): Promise<{
+  blob: Blob;
+  name: string;
+  mimeType: string;
+  handle: { __drawnixHandle: 'saf-uri'; uri: string; fileName: string };
+} | null> => {
+  // 浏览器（或非 Android）没有原生插件，交给上层走 input 分支
+  if (getPlatform() !== 'android') {
+    return null;
+  }
+  const picked = await DrawnixSaf.pickOpenFile({ mimeType: '*/*' });
+  if (picked.canceled || !picked.uri || !picked.data) {
+    return null;
+  }
+  return {
+    blob: base64ToBlob(picked.data, 'application/json'),
+    name: picked.name ?? 'drawnix.drawnix',
+    mimeType: 'application/json',
+    handle: {
+      __drawnixHandle: 'saf-uri',
+      uri: picked.uri,
+      fileName: picked.name ?? 'drawnix.drawnix',
+    },
+  };
+};
+
+/** 对已打开的 SAF 文件句柄静默覆写（「保存」用） */
+export const writeToSafHandle = async (
+  handle: { uri: string },
+  blob: Blob
+) => {
+  const data = await blobToBase64(blob);
+  return DrawnixSaf.writeToUri({ uri: handle.uri, data });
+};
 
 /**
  * 保存到「上次选定的位置」。

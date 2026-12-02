@@ -14,17 +14,37 @@ type FILE_EXTENSION = Exclude<keyof typeof MIME_TYPES, 'binary'>;
  * 跨宿主的文件句柄：
  * - 浏览器：File System Access API 的 FileSystemFileHandle
  * - Electron：我们自己维护的绝对路径令牌（Electron 不支持 showSaveFilePicker）
- * - Capacitor：无句柄，每次保存都走系统「另存/分享」
+ * - Capacitor：SAF 的 content:// URI 令牌（打开文件后保存要写回它）
  */
 export type NativePathHandle = {
   readonly __drawnixHandle: 'native-path';
   readonly filePath: string;
 };
 
-export type FileSystemHandle = BrowserFileSystemHandle | FileSystemFileHandle | NativePathHandle;
+/** Android SAF 打开的文件句柄：带着 content:// URI，保存时直接覆写 */
+export type SafUriHandle = {
+  readonly __drawnixHandle: 'saf-uri';
+  readonly uri: string;
+  readonly fileName: string;
+};
+
+export type FileSystemHandle =
+  | BrowserFileSystemHandle
+  | FileSystemFileHandle
+  | NativePathHandle
+  | SafUriHandle;
 
 export const isNativePathHandle = (handle: unknown): handle is NativePathHandle =>
-  !!handle && typeof handle === 'object' && '__drawnixHandle' in (handle as object);
+  !!handle &&
+  typeof handle === 'object' &&
+  '__drawnixHandle' in (handle as object) &&
+  (handle as NativePathHandle).__drawnixHandle === 'native-path';
+
+export const isSafUriHandle = (handle: unknown): handle is SafUriHandle =>
+  !!handle &&
+  typeof handle === 'object' &&
+  '__drawnixHandle' in (handle as object) &&
+  (handle as SafUriHandle).__drawnixHandle === 'saf-uri';
 
 const createNativePathHandle = (filePath: string): NativePathHandle => ({
   __drawnixHandle: 'native-path',
@@ -77,7 +97,30 @@ export const fileOpen = async <M extends boolean | undefined = false>(opts: {
     return (opts.multiple ? files : files[0]) as RetType;
   }
 
-  // Capacitor 与浏览器一致：走 <input type="file">，Android WebView 原生支持选择文件
+  if (getHostKind() === 'capacitor') {
+    /*
+     * Android 上必须走原生 SAF 打开文件，不能用 `<input type="file">`。
+     *
+     * 原因：input 只给 JS 一个 File 对象，**拿不到 content:// URI**，
+     * 于是「打开文件 → 保存」时 App 不知道这个文件在哪，
+     * 只能重新弹框问位置（用户看到的就是「打开一个文件再保存还弹窗」）。
+     * SAF 能拿到 URI + 持久读写授权，保存时直接覆写原文件即可。
+     */
+    const { openDrawnixFile } = await import('./native-files');
+    const opened = await openDrawnixFile();
+    if (!opened) {
+      // 用户取消：返回一个空 File 让上层按取消处理
+      return (opts.multiple ? [] : new File([], '')) as RetType;
+    }
+    const file = new File([opened.blob], opened.name, {
+      type: opened.mimeType || 'application/octet-stream',
+    });
+    // 复用 browser-fs-access 的约定：File.handle 让「保存」能直接覆写原文件
+    (file as File & { handle?: FileSystemHandle }).handle = opened.handle;
+    return (opts.multiple ? [file] : file) as RetType;
+  }
+
+  // 浏览器：走 <input type="file">
   return _fileOpen({
     description: opts.description,
     extensions: toExtensionList(opts.extensions),
@@ -128,7 +171,15 @@ export const fileSave = async (
   }
 
   if (host === 'capacitor') {
-    const { saveFileSaf, saveFileToDevice } = await import('./native-files');
+    const { saveFileSaf, saveFileToDevice, writeToSafHandle } = await import('./native-files');
+
+    // 「打开过一个文件」的情况：句柄里带着 content:// URI，直接覆写它。
+    // 这是「打开文件 → 保存」应该零弹窗的关键路径。
+    if (isSafUriHandle(opts.fileHandle)) {
+      await writeToSafHandle(opts.fileHandle, resolvedBlob);
+      return opts.fileHandle;
+    }
+
     if (opts.silent) {
       // 「保存」：首次让用户选位置，之后静默覆写同一文件
       const result = await saveFileSaf(resolvedBlob, fileName, mimeType);
