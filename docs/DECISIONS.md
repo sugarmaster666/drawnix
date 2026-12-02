@@ -254,33 +254,43 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
-### 决策：Android「保存」静默写文件，不弹分享面板
+### 决策：Android「保存」用 SAF 记住位置，之后静默覆写
 
-**用户要的效果**：改完点保存就存好，不要弹分享面板让人挑位置（XMind 的体验）。
+**用户要的效果**：第一次弹文件夹选保存地址，之后每次保存都静默写回那个地址，
+不弹任何面板。而且选出来的文件必须是用户能自由管理的（能剪切、能删除）。
 
-**Android 的硬限制**（查证过，别再试探）：
+**Android 的硬限制**（逐个查证过，别再试探）：
 
-| 方案 | 是否可行 |
+| 方案 | 结论 |
 | --- | --- |
-| `Share.share()` | ✗ 是分享面板，**不返回文件落地路径**，无法"记住位置" |
+| `Share.share()` | ✗ 分享面板，**不返回落地路径**，无从"记住位置" |
+| `Directory.External`（`getExternalFilesDir`） | ✗ 能静默写，但落在 `Android/data/<包名>/files/`，**用户访问不到**，文件连剪切/删除都做不了（这个方案已被用户否掉） |
 | 公共 `Documents` / `ExternalStorage` | ✗ Android 11+ 无权写入（要 `MANAGE_EXTERNAL_STORAGE`，上架会被拒） |
-| SAF「保存文件」对话框 | ✗ 没有可用的 Capacitor 插件（`@capawesome/capacitor-file-picker` 只能选文件、不能保存） |
-| **`Directory.External`**（`getExternalFilesDir()`） | ✓ **无权限 + 可见 + 可覆写** |
+| 现成的 Capacitor 插件 | ✗ `@capawesome/capacitor-file-picker` 只能"选文件"，不能"保存文件" |
+| **SAF（`ACTION_CREATE_DOCUMENT`）** | ✓ 原生实现，见下 |
 
-**最终方案**：`saveFileSilently()` 写 `Android/data/com.drawnix.app/files/Drawnix/`，
-同名直接覆写，**全程零 UI**。这个目录在文件管理器里可见，用户能自己拷走。
+**最终方案：自己写原生插件** `android/app/src/main/java/com/drawnix/app/DrawnixSafPlugin.java`
 
-**两个动作必须分开，不要合并**：
+- `pickSaveFile()`：`ACTION_CREATE_DOCUMENT` 让用户选位置，返回 `content://` URI，
+  并调用 `takePersistableUriPermission` 申请**跨重启持久授权**
+- `writeToUri()`：直接对该 URI 覆写（`openOutputStream(uri, "wt")`，
+  `"wt"` 的 t 是 truncate——不截断的话新内容比旧的短会留下尾部垃圾）
+- `canWrite()`：保存前探一下授权是否还有效（用户可能删了/移动了文件）
 
-| 动作 | 走哪条路 | 有无 UI |
-| --- | --- | --- |
-| 保存到本文件 | `saveFileSilently`（External，覆写） | 无 |
-| 另存为 / 导出 | `saveFileToDevice`（Cache + Share 面板） | 有 |
+JS 侧 `platform/native-files.ts` 的 `saveFileSaf()`：
 
-`fileSave()` 用 `silent` 参数区分，`saveJSON(board, handle, name, silent)` 透传。
+```
+有记住的 URI 且还能写 → 直接覆写（零 UI）
+否则 → 弹系统保存对话框 → 记住 URI → 写入
+```
 
-> 注：这仍不是"用户自选的任意文件夹"。真正的自主选路径需要 SAF，
-> 那要自己写原生插件——目前的收益/成本比不划算，先不做。
+URI 存在 `localStorage` 的 `drawnix_saf_save_uri`。
+
+**为什么不用 Capacitor 官方 Filesystem 写 SAF URI**：它只接受枚举目录，
+不支持 `content://`，所以必须走原生。
+
+> 浏览器里没有这个插件（`Capacitor.getPlatform() !== 'android'`），
+> `saveFileSaf` 会降级成分享面板，保证 web 预览不报错。
 
 ### 决策：安卓中文输入「闪回」的根因与修法
 

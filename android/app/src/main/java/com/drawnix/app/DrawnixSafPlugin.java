@@ -1,0 +1,159 @@
+package com.drawnix.app;
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.net.Uri;
+import android.util.Base64;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.OutputStream;
+
+/**
+ * 文件保存插件（Android Storage Access Framework）。
+ *
+ * 为什么必须自己写原生插件：
+ * Capacitor 的 Share 是分享面板（不返回落地路径、无法记住位置），
+ * Filesystem 只能写固定枚举目录（公共目录在 Android 11+ 无权写入，
+ * 而 getExternalFilesDir() 用户根本访问不到）。
+ * 唯一能同时满足「用户选位置 + 记住位置 + 后续静默覆写 + 用户能自由管理文件」
+ * 的机制就是 SAF。
+ *
+ * 关键点：Android 的 persistable URI 权限会跨重启保留，
+ * 所以第一次让用户选文件后，把 URI 存起来，之后直接对着它覆写即可，
+ * 不再需要任何 UI。
+ */
+@CapacitorPlugin(name = "DrawnixSaf")
+public class DrawnixSafPlugin extends Plugin {
+
+    private static final String JSON_MIME = "application/octet-stream";
+
+    /**
+     * 让用户选一个保存位置（系统「保存文件」对话框）。
+     * 返回 content:// URI —— 这个 URI 带持久权限，可以留到下次用。
+     */
+    @PluginMethod
+    public void pickSaveFile(PluginCall call) {
+        String fileName = call.getString("fileName", "drawnix.drawnix");
+        String mimeType = call.getString("mimeType", JSON_MIME);
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mimeType);
+        intent.putExtra(Intent.EXTRA_TITLE, fileName);
+
+        startActivityForResult(call, intent, "handlePickSaveFile");
+    }
+
+    @ActivityCallback
+    private void handlePickSaveFile(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            // 用户取消：明确回传 canceled，让 JS 侧区分「取消」和「失败」
+            JSObject ret = new JSObject();
+            ret.put("canceled", true);
+            call.resolve(ret);
+            return;
+        }
+        Uri uri = result.getData().getData();
+        if (uri == null) {
+            call.reject("没有拿到保存位置");
+            return;
+        }
+        // 申请持久权限，这样 App 重启后仍能直接覆写同一文件
+        try {
+            getContext()
+                .getContentResolver()
+                .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+            // 某些机型/某些 provider 不支持持久授权；此时仍本次可用，
+            // 只是下次需要重新选。不当作致命错误。
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("canceled", false);
+        ret.put("uri", uri.toString());
+        ret.put("name", queryDisplayName(uri));
+        call.resolve(ret);
+    }
+
+    /**
+     * 静默写文件到之前选定的 URI（覆盖原内容）。
+     * 全程无 UI —— 这是「保存」该有的行为。
+     */
+    @PluginMethod
+    public void writeToUri(PluginCall call) {
+        String uriString = call.getString("uri");
+        String dataBase64 = call.getString("data");
+        if (uriString == null || dataBase64 == null) {
+            call.reject("缺少 uri 或 data");
+            return;
+        }
+        Uri uri = Uri.parse(uriString);
+        try {
+            byte[] bytes = Base64.decode(dataBase64, Base64.DEFAULT);
+            ContentResolver resolver = getContext().getContentResolver();
+            // "wt" = write + truncate：必须截断，否则新内容比旧的短时会留下尾部垃圾
+            try (OutputStream out = resolver.openOutputStream(uri, "wt")) {
+                if (out == null) {
+                    call.reject("无法打开输出流，可能授权已失效");
+                    return;
+                }
+                out.write(bytes);
+                out.flush();
+            }
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("name", queryDisplayName(uri));
+            call.resolve(ret);
+        } catch (SecurityException e) {
+            // 授权失效（文件被删/被移动/权限被回收）时，明确告诉 JS 侧，
+            // 让它可以退回「重新选位置」
+            call.reject("PERMISSION_LOST", e);
+        } catch (Exception e) {
+            call.reject("写入失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 检查之前记下的 URI 是否还能写（用户可能把文件删了或移动了） */
+    @PluginMethod
+    public void canWrite(PluginCall call) {
+        String uriString = call.getString("uri");
+        JSObject ret = new JSObject();
+        if (uriString == null) {
+            ret.put("ok", false);
+            call.resolve(ret);
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(uriString);
+            // 能打开输出流说明授权还有效
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                ret.put("ok", out != null);
+            }
+        } catch (Exception e) {
+            ret.put("ok", false);
+        }
+        call.resolve(ret);
+    }
+
+    private String queryDisplayName(Uri uri) {
+        try (android.database.Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    return cursor.getString(idx);
+                }
+            }
+        } catch (Exception ignored) {
+            // 拿不到名字不影响保存
+        }
+        return uri.getLastPathSegment();
+    }
+}

@@ -83,7 +83,8 @@ drawnix/
 | `env.ts` | 判定宿主类型：`web` / `electron` / `capacitor`；声明 preload 桥类型 |
 | `file-system.ts` | 打开/保存文件，按宿主分派，统一句柄语义 |
 | `download.ts` | 导出下载 + 打开外部链接 |
-| `native-files.ts` | Capacitor 落盘：**`saveFileSilently`**（External，静默覆写）与 `saveFileToDevice`（Cache + 分享面板） |
+| `native-files.ts` | Capacitor 落盘：**`saveFileSaf`**（SAF，首次选位置后记住并静默覆写）与 `saveFileToDevice`（Cache + 分享面板） |
+| `drawnix-saf.ts` | **本地新增**：上面那个原生 SAF 插件的 JS 声明（原生实现在 `android/app/src/main/java/com/drawnix/app/DrawnixSafPlugin.java`） |
 | `desktop-bridge.ts` | Electron IPC 薄封装 |
 | `binary.ts` | base64 / Blob 互转 |
 | `soft-keyboard.ts` | 唤起 Android 软键盘 |

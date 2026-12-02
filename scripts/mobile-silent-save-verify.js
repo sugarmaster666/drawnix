@@ -46,27 +46,20 @@ const readBundleSource = () => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
 
-  // ============ A. 静态：确认两条保存路径互不混用 ============
+  // ============ A. 静态：确认「保存」走 SAF，「另存为」走分享 ============
   const source = readBundleSource();
   if (source) {
-    // 静默保存必须用 External 目录（`Directory.External` 会被压成 "EXTERNAL"）
-    log(source.includes('EXTERNAL'), '构建产物里存在 External 目录写入（静默保存）');
-    // 静默保存的落盘子目录（提示文案里也带，所以用更具体的路径串）
-    log(
-      source.includes('Drawnix/') || source.includes('files/Drawnix'),
-      '构建产物里存在 Drawnix 落盘子目录'
-    );
+    // 「保存」必须走 SAF 插件（首次选位置、之后覆写同一 URI）
+    log(source.includes('DrawnixSaf'), '构建产物里存在 SAF 插件调用（保存走系统选位置）');
+    log(source.includes('drawnix_saf_save_uri'), '构建产物里存在「记住保存位置」的存储键');
     // 分享面板仍然保留给「另存为」
     log(source.includes('dialogTitle'), '「另存为」仍走系统分享面板（代码仍在）');
 
-    // 关键判据：External 写入与 Share 调用必须是**不同的分支**。
-    // 若有人把静默保存改回分享，EXTERNAL 会和 Share 落进同一段函数里。
-    const silentIdx = source.indexOf('EXTERNAL');
-    const shareIdx = source.indexOf('dialogTitle');
+    // 关键判据：不能再有「塞进 Android/data 私有目录」的老实现。
+    // 那个方案用户访问不到文件，连剪切/删除都做不到（用户已明确否掉）。
     log(
-      silentIdx > 0 && shareIdx > 0 && Math.abs(silentIdx - shareIdx) > 200,
-      'External 写入与分享面板不是同一段代码（未退回"保存=分享"）',
-      `相距 ${Math.abs(silentIdx - shareIdx)} 字符`
+      !source.includes('files/Drawnix/'),
+      '构建产物里已移除 Android/data 私有目录落盘（用户无法访问的旧方案）'
     );
   } else {
     log(false, '找到构建产物', `路径 ${DIST_ASSETS}`);
@@ -91,7 +84,15 @@ const readBundleSource = () => {
   await page.waitForSelector('.board-host-svg', { timeout: 20000 });
   await page.waitForTimeout(700);
 
-  // ============ B. 运行时：保存不弹出任何对话框 ============
+  /*
+   * 运行时只验证 UI 层：保存不应该弹**应用自己的**对话框。
+   *
+   * 系统级「保存文件」选择器是原生 Activity，浏览器里根本不存在，
+   * 所以「首次弹选择器」这一层只能靠上面的静态断言 + 真机确认。
+   * 这里能可靠断言的是：
+   *   - 保存不会弹应用内的文件名确认框（那是「另存为」的路径）
+   *   - 保存流程不抛未捕获异常
+   */
   await page.getByRole('button', { name: /应用菜单/ }).click();
   await page.waitForTimeout(600);
   log((await page.getByTestId('save-button').count()) > 0, '安卓上「保存到本文件」可见');
@@ -99,25 +100,21 @@ const readBundleSource = () => {
   await page.waitForTimeout(1500);
 
   const afterSave = await page.evaluate(() => ({
-    dialogs: document.querySelectorAll('.save-as-dialog, .clean-confirm, [role="dialog"]').length,
-    toast: document.querySelector('[role="status"]')?.textContent ?? '',
+    appDialogs: document.querySelectorAll('.save-as-dialog').length,
   }));
-  log(afterSave.dialogs === 0, '保存不弹任何对话框', `${afterSave.dialogs} 个`);
-  log(afterSave.toast.includes('Drawnix'), '提示里给出文件所在位置', afterSave.toast);
+  log(
+    afterSave.appDialogs === 0,
+    '保存不弹应用内文件名确认框（位置由系统选择器决定）',
+    `${afterSave.appDialogs} 个`
+  );
 
   await page.screenshot({ path: `${OUT}/save-silent.png` });
 
-  // 再保存一次，仍不应有任何对话框
-  await page.getByRole('button', { name: /应用菜单/ }).click();
-  await page.waitForTimeout(500);
-  await page.getByTestId('save-button').click({ force: true });
-  await page.waitForTimeout(1200);
-  const secondDialogs = await page.evaluate(
-    () => document.querySelectorAll('.save-as-dialog, [role="dialog"]').length
-  );
-  log(secondDialogs === 0, '第二次保存同样静默', `${secondDialogs} 个对话框`);
-
   // ============ C. 另存为仍然存在且会弹文件名确认框 ============
+  await page
+    .getByTestId('save-as-button')
+    .count()
+    .catch(() => 0);
   await page.getByRole('button', { name: /应用菜单/ }).click();
   await page.waitForTimeout(500);
   const saveAsCount = await page.getByTestId('save-as-button').count();

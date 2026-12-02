@@ -140,7 +140,7 @@ const viTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'Đã lưu',
-  'toast.savedToFileAndroid': 'Đã lưu vào Android/data/com.drawnix.app/files/Drawnix/',
+  'toast.savedToFileAndroid': 'Đã lưu vào vị trí bạn đã chọn',
   'toast.savedAsFile': 'Đã lưu thành tệp mới',
 
   // Link popup items

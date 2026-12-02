@@ -128,15 +128,15 @@ export const fileSave = async (
   }
 
   if (host === 'capacitor') {
-    const { saveFileSilently, saveFileToDevice } = await import('./native-files');
+    const { saveFileSaf, saveFileToDevice } = await import('./native-files');
     if (opts.silent) {
-      // 「保存」：静默覆写，全程无 UI
-      await saveFileSilently(resolvedBlob, fileName);
-    } else {
-      // 「另存为 / 导出」：交给系统面板，用户自己挑位置
-      await saveFileToDevice(resolvedBlob, fileName, mimeType);
+      // 「保存」：首次让用户选位置，之后静默覆写同一文件
+      const result = await saveFileSaf(resolvedBlob, fileName, mimeType);
+      // 取消时把「取消」语义传出去，让上层不要弹「已保存」
+      return result.canceled ? null : (result as unknown as FileSystemHandle);
     }
-    // Android 上每次保存都是新文件（或同一路径覆写），不维护句柄
+    // 「另存为 / 导出」：交给系统面板，用户自己挑位置
+    await saveFileToDevice(resolvedBlob, fileName, mimeType);
     return null;
   }
 

@@ -18,15 +18,16 @@ import { isCapacitor } from '../../../platform/env';
 /**
  * 「保存到本文件」。
  *
- * 语义（用户明确要求：要静默保存，不要弹分享面板让人挑位置）：
- * - 桌面/浏览器：有句柄 → 原地覆写；无句柄 → 等同于另存为（系统对话框）
- * - 安卓：静默写入 App 外部私有目录并覆写同名文件，**全程无 UI**。
- *   首次也无需选位置——固定落在 `Android/data/com.drawnix.app/files/Drawnix/`，
- *   在文件管理器里可见、可自己拷出去。
+ * 用户要求的行为：**第一次弹文件夹让用户选位置，之后静默保存到那个位置**。
  *
- * 为什么不落在公共 Documents：Android 11+ 应用无权写公共目录
- * （要 MANAGE_EXTERNAL_STORAGE，上架会被拒）。而 `getExternalFilesDir()`
- * 是唯一「无权限 + 可见 + 可覆写」的落点。
+ * 各宿主实现：
+ * - 桌面/浏览器：有句柄 → 原地覆写；无句柄 → 系统保存对话框（桌面本来就这样）
+ * - 安卓：走 SAF（`saveFileSaf`）——首次弹系统「保存文件」对话框，
+ *   拿到带持久授权的 `content://` URI 记下来，之后直接覆写、零 UI。
+ *   文件落在用户自己选的位置，所以在文件管理器里能自由剪切/删除。
+ *
+ * 为什么不用 `Android/data/<包名>/files/`：那个目录用户访问不到，
+ * 文件既不能剪切也不能删除，等于黑洞（用户已明确否掉这个方案）。
  */
 export const SaveToFile = () => {
   const board = useBoard();
@@ -42,6 +43,10 @@ export const SaveToFile = () => {
           ? saveJSON(board, appState.fileHandle)
           : saveJSON(board, null, undefined, isAndroid);
         saving.then(({ fileHandle }) => {
+          // Android 上用户取消选择位置时 fileHandle 为 null，此时不该提示「已保存」
+          if (isAndroid && !fileHandle) {
+            return;
+          }
           setAppState((currentAppState) => ({
             ...currentAppState,
             fileHandle,

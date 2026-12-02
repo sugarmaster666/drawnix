@@ -1,0 +1,36 @@
+import { registerPlugin } from '@capacitor/core';
+
+/**
+ * Android Storage Access Framework 插件（原生实现见
+ * `android/app/src/main/java/com/drawnix/app/DrawnixSafPlugin.java`）。
+ *
+ * 为什么需要它：
+ * 「保存」要满足三件事——用户选位置、记住位置、之后静默覆写。
+ * 而 Capacitor 自带能力一个都做不到：
+ * - `Share.share()` 是分享面板，不返回落地路径
+ * - `Directory.External`（getExternalFilesDir）用户根本访问不到，
+ *   文件连剪切/删除都做不了
+ * - 公共 Documents 在 Android 11+ 无权写入
+ *
+ * SAF 是唯一正解：用户选一次，拿到的 `content://` URI 带**持久授权**
+ * （跨 App 重启有效），之后直接对着它覆写即可。
+ */
+
+export type SafPickResult = {
+  canceled: boolean;
+  uri?: string;
+  name?: string;
+};
+
+export type SafWriteResult = {
+  success: boolean;
+  name?: string;
+};
+
+export interface DrawnixSafPlugin {
+  pickSaveFile(options: { fileName: string; mimeType?: string }): Promise<SafPickResult>;
+  writeToUri(options: { uri: string; data: string }): Promise<SafWriteResult>;
+  canWrite(options: { uri: string }): Promise<{ ok: boolean }>;
+}
+
+export const DrawnixSaf = registerPlugin<DrawnixSafPlugin>('DrawnixSaf');

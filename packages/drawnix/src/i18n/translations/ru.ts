@@ -141,7 +141,7 @@ const ruTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'Сохранено',
-  'toast.savedToFileAndroid': 'Сохранено в Android/data/com.drawnix.app/files/Drawnix/',
+  'toast.savedToFileAndroid': 'Сохранено в выбранное вами место',
   'toast.savedAsFile': 'Сохранено как новый файл',
 
   // Link popup items

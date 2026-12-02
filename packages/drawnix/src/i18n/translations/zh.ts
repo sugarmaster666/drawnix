@@ -140,7 +140,7 @@ const zhTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': '已保存',
-  'toast.savedToFileAndroid': '已保存到 Android/data/com.drawnix.app/files/Drawnix/',
+  'toast.savedToFileAndroid': '已保存到上次选定的位置',
   'toast.savedAsFile': '已另存为新文件',
 
   // Link popup items

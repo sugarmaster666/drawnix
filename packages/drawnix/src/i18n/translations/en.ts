@@ -138,7 +138,7 @@ const enTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'Saved',
-  'toast.savedToFileAndroid': 'Saved to Android/data/com.drawnix.app/files/Drawnix/',
+  'toast.savedToFileAndroid': 'Saved to the location you chose',
   'toast.savedAsFile': 'Saved as a new file',
 
   // Link popup items

@@ -1,67 +1,142 @@
 /**
- * Capacitor（Android / iOS）原生文件落盘。
+ * Capacitor（Android）原生文件落盘。
  *
- * 这里有两个完全不同的动作，不要混用：
+ * 三个动作，语义不同，**不要混用**：
  *
- * 1. `saveFileSilently` —— **静默写文件**，不弹任何系统面板。
- *    写到 `Directory.External`（Android 上是 `getExternalFilesDir()`，
- *    即 `Android/data/<包名>/files/Drawnix/`）。
- *    这个目录**不需要任何存储权限**（Capacitor 的 checkPermissions 只对
- *    Documents / ExternalStorage 这两个公共目录有要求），
- *    所以每次保存都是瞬间完成、没有任何 UI 打断——这才是用户要的「保存」。
+ * 1. `saveFileSaf` —— 「保存」。首次弹出系统的「保存文件」对话框让用户选位置，
+ *    记下返回的 `content://` URI（带持久授权），**之后每次直接覆写该文件、零 UI**。
+ *    这是用户明确要的行为：第一次选地址，后续静默保存到那个地址。
  *
- * 2. `saveFileToDevice` —— 走系统分享面板，让用户自己挑位置。
- *    用于「另存为 / 导出」：用户明确想把副本交出去时用。
+ * 2. `saveFileToDevice` —— 「另存为 / 导出」。每次都弹分享面板让用户挑新位置。
  *
- * 为什么不用公共 Documents 目录做静默保存：
- * Android 11+ 上应用无法写入公共目录（除非申请 MANAGE_EXTERNAL_STORAGE，
- * 那是上架会被拒的高危权限，或让用户手动 SAF 授权）。
- * `getExternalFilesDir()` 是唯一「无权限 + 可见 + 可覆写」的落点。
+ * 3. 已废弃方案记录（别再走回头路）：
+ *    - `Directory.External`（getExternalFilesDir）虽然能静默写，但落在
+ *      `Android/data/<包名>/files/` —— 用户在文件管理器里**访问不到**，
+ *      文件既不能剪切也不能删除，等于黑洞。
+ *    - 公共 `Documents` / `ExternalStorage` 在 Android 11+ 无权写入
+ *      （要 MANAGE_EXTERNAL_STORAGE，上架会被拒）。
  */
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { Capacitor } from '@capacitor/core';
 import { blobToBase64 } from './binary';
+import { DrawnixSaf } from './drawnix-saf';
+
+/** 宿主平台。抽成函数方便测试替换，也避免各处重复 import */
+const getPlatform = () => Capacitor.getPlatform();
 
 const sanitizeFileName = (fileName: string) =>
   fileName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) || 'drawnix';
 
-/** 静默保存的子目录，让用户在文件管理器里好找 */
-const SILENT_DIR = 'Drawnix';
+/** 记住的保存位置（content:// URI）在 localStorage 的键 */
+const SAF_URI_KEY = 'drawnix_saf_save_uri';
+const SAF_NAME_KEY = 'drawnix_saf_save_name';
 
-export type SilentSaveResult = {
-  /** 写盘路径（相对 External 根），可用于再次覆写 */
-  path: string;
-  /** 给用户看的可读位置 */
-  displayPath: string;
+export type SafSaveResult = {
+  /** 本次是否让用户新选了一次位置 */
+  pickedNewLocation: boolean;
+  /** 用户可见的文件名 */
+  fileName: string;
+  /** true 表示用户取消了选择 */
+  canceled: boolean;
 };
 
+const readSavedUri = () => {
+  try {
+    return window.localStorage.getItem(SAF_URI_KEY);
+  } catch {
+    return null;
+  }
+};
+
+const rememberUri = (uri: string, name: string) => {
+  try {
+    window.localStorage.setItem(SAF_URI_KEY, uri);
+    window.localStorage.setItem(SAF_NAME_KEY, name);
+  } catch {
+    // localStorage 不可用不影响本次保存
+  }
+};
+
+const forgetUri = () => {
+  try {
+    window.localStorage.removeItem(SAF_URI_KEY);
+    window.localStorage.removeItem(SAF_NAME_KEY);
+  } catch {
+    // ignore
+  }
+};
+
+/** 用户手动「另存为」时清掉记忆，下次保存会重新问位置 */
+export const clearSavedSaveLocation = () => forgetUri();
+
+/** 当前是否已经记住过保存位置（UI 可据此决定文案） */
+export const hasSavedSaveLocation = () => !!readSavedUri();
+
 /**
- * 静默写文件，不弹任何面板。
+ * 保存到「上次选定的位置」。
  *
- * 同名文件会被直接覆写——这正是「保存」该有的语义。
+ * - 没有记住的位置 → 弹系统「保存文件」对话框（只这一次）
+ * - 记住过 → 直接覆写，零 UI
+ * - 记住的位置失效（文件被删/移动/权限回收）→ 清掉记忆并重新弹一次
  */
-export const saveFileSilently = async (blob: Blob, fileName: string): Promise<SilentSaveResult> => {
+export const saveFileSaf = async (
+  blob: Blob,
+  fileName: string,
+  mimeType?: string
+): Promise<SafSaveResult> => {
   const baseName = sanitizeFileName(fileName);
-  const path = `${SILENT_DIR}/${baseName}`;
   const data = await blobToBase64(blob);
 
-  await Filesystem.writeFile({
-    path,
-    data,
-    directory: Directory.External,
-    recursive: true,
-  });
+  // 浏览器里没有原生插件（`DrawnixSaf` 只能在 Android 上实现）。
+  // 这种情况退回分享面板，保证 web 预览不会因为缺插件而报错。
+  if (getPlatform() !== 'android') {
+    await saveFileToDevice(blob, baseName, mimeType);
+    return { pickedNewLocation: true, fileName: baseName, canceled: false };
+  }
 
+  const existingUri = readSavedUri();
+
+  if (existingUri) {
+    const usable = await DrawnixSaf.canWrite({ uri: existingUri }).catch(() => ({ ok: false }));
+    if (usable.ok) {
+      try {
+        const written = await DrawnixSaf.writeToUri({ uri: existingUri, data });
+        return {
+          pickedNewLocation: false,
+          fileName: written.name ?? baseName,
+          canceled: false,
+        };
+      } catch {
+        // 写失败（权限真的没了）→ 退回重新选位置
+        forgetUri();
+      }
+    } else {
+      forgetUri();
+    }
+  }
+
+  // 首次，或旧位置已失效：让用户选
+  const picked = await DrawnixSaf.pickSaveFile({
+    fileName: baseName,
+    mimeType: mimeType || 'application/octet-stream',
+  });
+  if (picked.canceled || !picked.uri) {
+    return { pickedNewLocation: true, fileName: baseName, canceled: true };
+  }
+  rememberUri(picked.uri, picked.name ?? baseName);
+
+  // 选完立刻写入内容（用户期待点「保存」后文件就已经存在）
+  await DrawnixSaf.writeToUri({ uri: picked.uri, data });
   return {
-    path,
-    // Android 上这个路径在「文件管理」里能找到，方便用户自己拷走
-    displayPath: `Android/data/com.drawnix.app/files/${path}`,
+    pickedNewLocation: true,
+    fileName: picked.name ?? baseName,
+    canceled: false,
   };
 };
 
 /**
  * 把 Blob 写到缓存目录并唤起系统分享面板（「另存为 / 导出」用）。
- * 返回写盘后的 uri；失败时抛出原始错误，交由调用方提示。
  */
 export const saveFileToDevice = async (
   blob: Blob,
@@ -85,7 +160,6 @@ export const saveFileToDevice = async (
       dialogTitle: '保存至',
     });
   } catch (error) {
-    // 用户取消分享面板不是错误，其余情况才需要冒泡
     if (!isShareCanceled(error)) {
       throw error;
     }

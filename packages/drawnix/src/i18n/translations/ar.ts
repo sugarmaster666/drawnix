@@ -139,7 +139,7 @@ const arTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'تم الحفظ',
-  'toast.savedToFileAndroid': 'تم الحفظ في Android/data/com.drawnix.app/files/Drawnix/',
+  'toast.savedToFileAndroid': 'تم الحفظ في الموقع الذي اخترته',
   'toast.savedAsFile': 'تم الحفظ كملف جديد',
 
   // Link popup items
