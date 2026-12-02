@@ -7,11 +7,18 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Island } from '../island';
 import Stack from '../stack';
 import { ToolButton } from '../tool-button';
-import { AddChildNodeIcon, AddSiblingNodeIcon, CopyNodeIcon, PasteNodeIcon } from '../icons';
+import {
+  AddChildNodeIcon,
+  AddSiblingNodeIcon,
+  CopyNodeIcon,
+  CutNodeIcon,
+  PasteNodeIcon,
+} from '../icons';
 import { useDrawnix } from '../../hooks/use-drawnix';
 import { useI18n } from '../../i18n';
 import {
   copySelectedElements,
+  cutSelectedElements,
   getNodeClipboard,
   pasteElements,
   subscribeNodeClipboard,
@@ -125,6 +132,18 @@ export const MindNodeShortcuts = () => {
           这里的 `mindTarget` 就是当前选中的节点，上下文明确；
           底部工具栏的选中态在点按过程中会被 plait 清空，拿它做粘贴目标不可靠。
         */}
+        <ToolButton
+          type="icon"
+          icon={CutNodeIcon}
+          visible={true}
+          title={t('general.cutNode')}
+          aria-label={t('general.cutNode')}
+          onPointerUp={() => {
+            if (cutSelectedElements(board)) {
+              showToast({ type: 'success', message: t('toast.cutNode') });
+            }
+          }}
+        />
         <ToolButton
           type="icon"
           icon={CopyNodeIcon}

@@ -72,8 +72,10 @@ export interface Translations {
   'general.duplicate': string;
   'general.delete': string;
   'general.copyNode': string;
+  'general.cutNode': string;
   'general.pasteNode': string;
   'toast.copiedNode': string;
+  'toast.cutNode': string;
   'toast.pastedNode': string;
   'general.copyToClipboard': string;
   'general.copyToClipboard.svg': string;

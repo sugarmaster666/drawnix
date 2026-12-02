@@ -66,8 +66,10 @@ const arTranslations: Translations = {
   'general.moreOptions': 'خيارات إضافية',
   'general.duplicate': 'تكرار',
   'general.copyNode': 'نسخ العقدة',
+  'general.cutNode': 'قص العقدة',
   'general.pasteNode': 'لصق كعقدة فرعية',
   'toast.copiedNode': 'تم نسخ العقدة',
+  'toast.cutNode': 'تم قص العقدة',
   'toast.pastedNode': 'تم اللصق',
   'general.delete': 'حذف',
 
@@ -137,7 +139,7 @@ const arTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'تم الحفظ',
-  'toast.savedToFileAndroid': 'تم الحفظ عبر نافذة الحفظ في النظام',
+  'toast.savedToFileAndroid': 'تم الحفظ في Android/data/com.drawnix.app/files/Drawnix/',
   'toast.savedAsFile': 'تم الحفظ كملف جديد',
 
   // Link popup items

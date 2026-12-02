@@ -96,6 +96,12 @@ export const fileSave = async (
     description: string;
     /** existing FileSystemHandle */
     fileHandle?: FileSystemHandle | null;
+    /**
+     * 是否静默写入（不弹系统面板）。
+     * 仅 Capacitor 有意义：`true` 写 App 外部私有目录并覆写同名文件，
+     * `false`（默认）走系统分享面板让用户挑位置。
+     */
+    silent?: boolean;
   }
 ): Promise<FileSystemHandle | null> => {
   const host = getHostKind();
@@ -122,9 +128,15 @@ export const fileSave = async (
   }
 
   if (host === 'capacitor') {
-    const { saveFileToDevice } = await import('./native-files');
-    await saveFileToDevice(resolvedBlob, fileName, mimeType);
-    // Android 上每次保存都是新文件，不维护句柄
+    const { saveFileSilently, saveFileToDevice } = await import('./native-files');
+    if (opts.silent) {
+      // 「保存」：静默覆写，全程无 UI
+      await saveFileSilently(resolvedBlob, fileName);
+    } else {
+      // 「另存为 / 导出」：交给系统面板，用户自己挑位置
+      await saveFileToDevice(resolvedBlob, fileName, mimeType);
+    }
+    // Android 上每次保存都是新文件（或同一路径覆写），不维护句柄
     return null;
   }
 

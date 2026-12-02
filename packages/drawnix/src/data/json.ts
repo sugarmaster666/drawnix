@@ -80,7 +80,12 @@ export const saveAsJSON = async (board: PlaitBoard, name: string = getRootNodeNa
  * `existingFileHandle` 的语义（跨宿主）：
  * - 浏览器：FileSystemFileHandle，直接覆写原文件
  * - Electron：NativePathHandle，按绝对路径覆写，不弹对话框
- * - Capacitor：无句柄，每次都唤起系统「保存到」
+ * - Capacitor：无句柄；此时看 `silent` 决定行为（见下）
+ *
+ * `silent`（仅 Capacitor 有效）：
+ * - `true`  → 静默写入 App 外部私有目录并覆写同名文件，全程无 UI。
+ *             这是「保存」该有的行为，也是用户明确要的效果。
+ * - `false` → 走系统分享面板，让用户挑位置。对应「另存为 / 导出」。
  *
  * 未显式传 `name` 时用**根节点文字**而非时间戳：
  * Android 的分享面板里时间是 `1795882019759.drawnix` 这种名字，
@@ -89,7 +94,8 @@ export const saveAsJSON = async (board: PlaitBoard, name: string = getRootNodeNa
 export const saveJSON = async (
   board: PlaitBoard,
   existingFileHandle: DrawnixFileHandle = null,
-  name?: string
+  name?: string,
+  silent = false
 ) => {
   const serialized = serializeAsJSON(board);
   const blob = new Blob([serialized], {
@@ -103,6 +109,7 @@ export const saveJSON = async (
     extension: 'drawnix',
     description: 'Drawnix file',
     fileHandle: existingFileHandle,
+    silent,
   });
   return { fileHandle };
 };

@@ -67,8 +67,10 @@ const viTranslations: Translations = {
   'general.moreOptions': 'Tùy chọn khác',
   'general.duplicate': 'Nhân bản',
   'general.copyNode': 'Sao chép nút',
+  'general.cutNode': 'Cắt nút',
   'general.pasteNode': 'Dán làm nút con',
   'toast.copiedNode': 'Đã sao chép nút',
+  'toast.cutNode': 'Đã cắt nút',
   'toast.pastedNode': 'Đã dán',
   'general.delete': 'Xóa',
 
@@ -138,7 +140,7 @@ const viTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'Đã lưu',
-  'toast.savedToFileAndroid': 'Đã lưu qua hộp thoại lưu của hệ thống',
+  'toast.savedToFileAndroid': 'Đã lưu vào Android/data/com.drawnix.app/files/Drawnix/',
   'toast.savedAsFile': 'Đã lưu thành tệp mới',
 
   // Link popup items

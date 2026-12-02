@@ -68,8 +68,10 @@ const zhTranslations: Translations = {
   'general.duplicate': '重复',
   'general.delete': '删除',
   'general.copyNode': '复制节点',
+  'general.cutNode': '剪切节点',
   'general.pasteNode': '粘贴为子节点',
   'toast.copiedNode': '已复制节点',
+  'toast.cutNode': '已剪切节点',
   'toast.pastedNode': '已粘贴',
 
   'general.copyToClipboard': '复制到剪贴板',
@@ -138,7 +140,7 @@ const zhTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': '已保存',
-  'toast.savedToFileAndroid': '已通过系统保存面板保存',
+  'toast.savedToFileAndroid': '已保存到 Android/data/com.drawnix.app/files/Drawnix/',
   'toast.savedAsFile': '已另存为新文件',
 
   // Link popup items

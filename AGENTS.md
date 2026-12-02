@@ -65,6 +65,7 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
    node scripts/mobile-keyboard-verify.js # 移动端键盘唤起 6 项
    node scripts/mobile-keyboard-layout-verify.js # 键盘遮挡避让 13 项
    node scripts/mobile-save-as-verify.js  # 另存为文件名 9 项
+   node scripts/mobile-silent-save-verify.js # 保存静默 / 另存为导出 11 项
    ```
    这些脚本用 Playwright 驱动真实进程，断言的是 DOM 几何与真实文件产出。
 

@@ -67,8 +67,10 @@ const ruTranslations: Translations = {
   'general.moreOptions': 'Дополнительно',
   'general.duplicate': 'Дублировать',
   'general.copyNode': 'Копировать узел',
+  'general.cutNode': 'Вырезать узел',
   'general.pasteNode': 'Вставить как дочерний узел',
   'toast.copiedNode': 'Узел скопирован',
+  'toast.cutNode': 'Узел вырезан',
   'toast.pastedNode': 'Вставлено',
   'general.delete': 'Удалить',
 
@@ -139,7 +141,7 @@ const ruTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'Сохранено',
-  'toast.savedToFileAndroid': 'Сохранено через системное окно сохранения',
+  'toast.savedToFileAndroid': 'Сохранено в Android/data/com.drawnix.app/files/Drawnix/',
   'toast.savedAsFile': 'Сохранено как новый файл',
 
   // Link popup items

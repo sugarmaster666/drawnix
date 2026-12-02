@@ -83,7 +83,7 @@ drawnix/
 | `env.ts` | 判定宿主类型：`web` / `electron` / `capacitor`；声明 preload 桥类型 |
 | `file-system.ts` | 打开/保存文件，按宿主分派，统一句柄语义 |
 | `download.ts` | 导出下载 + 打开外部链接 |
-| `native-files.ts` | Capacitor 落盘（写缓存 + 系统分享面板） |
+| `native-files.ts` | Capacitor 落盘：**`saveFileSilently`**（External，静默覆写）与 `saveFileToDevice`（Cache + 分享面板） |
 | `desktop-bridge.ts` | Electron IPC 薄封装 |
 | `binary.ts` | base64 / Blob 互转 |
 | `soft-keyboard.ts` | 唤起 Android 软键盘 |
@@ -269,6 +269,7 @@ Nx workspace，但只用最基础的能力（无 remote cache、无 cloud）。
 | `mobile-keyboard-verify.js` | 移动端输入法唤起 | 检查调用时机间隔 | :4401 静态服务 |
 | `mobile-keyboard-layout-verify.js` | 键盘弹出时三条避让 | 注入键盘高度后查 DOM 几何 | :4401 静态服务 |
 | `mobile-save-as-verify.js` | 另存为文件名 | 检查对话框预填与宿主分支 | :4401 静态服务 |
+| `mobile-silent-save-verify.js` | 保存静默 / 另存为导出 | 静态查代码路径 + 运行时查无对话框 | :4401 静态服务 |
 
 > **桌面脚本的前置条件**（两条都要，`build:web` 单独不够）：
 > ```bash

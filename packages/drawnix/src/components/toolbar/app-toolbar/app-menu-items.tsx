@@ -18,14 +18,15 @@ import { isCapacitor } from '../../../platform/env';
 /**
  * 「保存到本文件」。
  *
- * 安卓（Capacitor）没有文件句柄概念——每保存一次都是新文件，
- * 所以这里不能像桌面/浏览器那样靠 `appState.fileHandle` 判断是否可用，
- * 否则安卓上这个菜单项会直接不渲染（用户反馈：保存过一次它就消失了）。
+ * 语义（用户明确要求：要静默保存，不要弹分享面板让人挑位置）：
+ * - 桌面/浏览器：有句柄 → 原地覆写；无句柄 → 等同于另存为（系统对话框）
+ * - 安卓：静默写入 App 外部私有目录并覆写同名文件，**全程无 UI**。
+ *   首次也无需选位置——固定落在 `Android/data/com.drawnix.app/files/Drawnix/`，
+ *   在文件管理器里可见、可自己拷出去。
  *
- * 两个端的语义差异（用户要求对齐）：
- * - 桌面/浏览器：已有句柄 → 原地覆写；没有句柄 → 等同于另存为
- * - 安卓：没有句柄 → 走系统保存面板（与另存为一致）
- * 保存后统一给 Toast 反馈。
+ * 为什么不落在公共 Documents：Android 11+ 应用无权写公共目录
+ * （要 MANAGE_EXTERNAL_STORAGE，上架会被拒）。而 `getExternalFilesDir()`
+ * 是唯一「无权限 + 可见 + 可覆写」的落点。
  */
 export const SaveToFile = () => {
   const board = useBoard();
@@ -33,14 +34,13 @@ export const SaveToFile = () => {
   const { t } = useI18n();
   const isAndroid = isCapacitor();
 
-  // 桌面/浏览器没有句柄时，「保存到本文件」语义上就是另存为，仍然可用
   return (
     <MenuItem
       data-testid="save-button"
       onSelect={() => {
         const saving = appState.fileHandle
           ? saveJSON(board, appState.fileHandle)
-          : saveAsJSON(board);
+          : saveJSON(board, null, undefined, isAndroid);
         saving.then(({ fileHandle }) => {
           setAppState((currentAppState) => ({
             ...currentAppState,
@@ -49,7 +49,6 @@ export const SaveToFile = () => {
           showToast({
             type: 'success',
             message: t('toast.savedToFile'),
-            // 安卓每次都落到新文件，明确告诉用户去哪找
             description: isAndroid ? t('toast.savedToFileAndroid') : undefined,
           });
         });

@@ -67,8 +67,10 @@ const enTranslations: Translations = {
   'general.moreOptions': 'More Options',
   'general.duplicate': 'Duplicate',
   'general.copyNode': 'Copy node',
+  'general.cutNode': 'Cut node',
   'general.pasteNode': 'Paste as child node',
   'toast.copiedNode': 'Node copied',
+  'toast.cutNode': 'Node cut',
   'toast.pastedNode': 'Pasted',
   'general.delete': 'Delete',
   'general.copyToClipboard': 'Copy to Clipboard',
@@ -136,7 +138,7 @@ const enTranslations: Translations = {
 
   // Save toast feedback
   'toast.savedToFile': 'Saved',
-  'toast.savedToFileAndroid': 'Saved via the system save dialog',
+  'toast.savedToFileAndroid': 'Saved to Android/data/com.drawnix.app/files/Drawnix/',
   'toast.savedAsFile': 'Saved as a new file',
 
   // Link popup items
