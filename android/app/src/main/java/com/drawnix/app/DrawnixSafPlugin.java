@@ -261,6 +261,49 @@ public class DrawnixSafPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * 清掉旧版本遗留在 App 私有外部目录里的文件。
+     *
+     * 背景：早先的实现把「保存」错误地写进了
+     * `Android/data/<包名>/files/Drawnix/`。那个目录在 Android 11+ 上
+     * 用户在文件管理器里**看不到**，导致文件既不能删除也不能管理。
+     *
+     * 现在改成 SAF（用户自选位置）了，这批残留文件就是纯垃圾。
+     * App 自己删掉它们，用户不用折腾数据线或第三方文件管理器。
+     *
+     * 只删我们自己创建的那个子目录，不碰 getExternalFilesDir 下的其它东西。
+     */
+    @PluginMethod
+    public void cleanLegacyFiles(PluginCall call) {
+        JSObject ret = new JSObject();
+        int deleted = 0;
+        try {
+            java.io.File legacyDir = new java.io.File(getContext().getExternalFilesDir(null), "Drawnix");
+            if (legacyDir.exists() && legacyDir.isDirectory()) {
+                java.io.File[] files = legacyDir.listFiles();
+                if (files != null) {
+                    for (java.io.File f : files) {
+                        if (f.isFile() && f.delete()) {
+                            deleted++;
+                        }
+                    }
+                }
+                // 目录空了就一并删掉
+                java.io.File[] remaining = legacyDir.listFiles();
+                if (remaining == null || remaining.length == 0) {
+                    legacyDir.delete();
+                }
+            }
+            ret.put("deleted", deleted);
+            ret.put("ok", true);
+        } catch (Exception e) {
+            ret.put("ok", false);
+            ret.put("deleted", deleted);
+            ret.put("message", e.getMessage());
+        }
+        call.resolve(ret);
+    }
+
     private String queryDisplayName(Uri uri) {
         try (android.database.Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
