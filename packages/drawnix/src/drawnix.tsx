@@ -43,7 +43,6 @@ import { MindNodeShortcuts } from './components/toolbar/mind-node-shortcuts';
 import { MobileKeyboardViewport } from './components/mobile-keyboard-viewport';
 import { initKeyboardInsetTracking } from './platform/keyboard-inset';
 import { initTextEditingTracking } from './platform/text-editing';
-import { cleanLegacyFiles } from './platform/native-files';
 import { useKeyboardOverlap } from './hooks/use-keyboard-inset';
 import { useTextEditing } from './hooks/use-text-editing';
 import { TTDDialog } from './components/ttd-dialog/ttd-dialog';
@@ -148,9 +147,6 @@ export const Drawnix: React.FC<DrawnixProps> = ({
   useEffect(() => {
     initKeyboardInsetTracking();
     initTextEditingTracking();
-    // 清掉旧版本遗留在 Android/data/<包名>/files/Drawnix/ 的垃圾文件
-    // （那是早期把「保存」写错位置留下的，用户自己删不掉）
-    void cleanLegacyFiles();
   }, []);
 
   if (board) {

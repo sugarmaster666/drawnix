@@ -47,8 +47,6 @@ export interface DrawnixSafPlugin {
   pickOpenFile(options?: { mimeType?: string; initialUri?: string }): Promise<SafOpenResult>;
   writeToUri(options: { uri: string; data: string }): Promise<SafWriteResult>;
   canWrite(options: { uri: string }): Promise<{ ok: boolean }>;
-  /** 清掉旧版本遗留在 Android/data/<包名>/files/Drawnix/ 的垃圾文件 */
-  cleanLegacyFiles(): Promise<{ ok: boolean; deleted: number; message?: string }>;
 }
 
 export const DrawnixSaf = registerPlugin<DrawnixSafPlugin>('DrawnixSaf');

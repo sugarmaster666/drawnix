@@ -205,27 +205,6 @@ export const saveFileSaf = async (
 };
 
 /**
- * 清掉旧版本遗留在 `Android/data/<包名>/files/Drawnix/` 的文件。
- *
- * 那是早期版本「保存」写错的位置——Android 11+ 用户在文件管理器里
- * 访问不到，文件删不掉也管不了。现在改走 SAF 后这批文件就是垃圾，
- * 由 App 自己清理，省得用户折腾数据线。
- *
- * 返回删掉了几个；不支持的宿主返回 0。
- */
-export const cleanLegacyFiles = async (): Promise<number> => {
-  if (getPlatform() !== 'android') {
-    return 0;
-  }
-  try {
-    const result = await DrawnixSaf.cleanLegacyFiles();
-    return result.ok ? result.deleted : 0;
-  } catch {
-    return 0;
-  }
-};
-
-/**
  * 把 Blob 写到缓存目录并唤起系统分享面板（「另存为 / 导出」用）。
  */
 export const saveFileToDevice = async (
