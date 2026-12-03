@@ -39,6 +39,26 @@
 
 验证：`node scripts/mobile-verify.js`
 
+## 改移动端节点拖拽（长按改层级）
+
+改 `packages/drawnix/src/plugins/with-mobile-touch-dnd.ts`，只包装 board 回调，
+**不要改 `node_modules/@plait/mind` 的 `withNodeDnd`**。
+
+三件事必须同时成立，缺一个就退化成"拖不动"或"留下幽灵节点"：
+
+| 要点 | 漏掉会怎样 |
+| --- | --- |
+| 长按 300ms 后才抢手势 | 一按就抢 → 手指落在任何节点上都无法平移画布 |
+| `candidate` 期间**不转发** `pointerMove` | plait 见到 5px 移动就画 ghost，而它的收尾代码等不到 → 幽灵节点永久残留 |
+| `pointercancel` 时替 plait 调一次 `globalPointerUp` | 它的 DnD 状态只在 `globalPointerUp` 里清 → 下一次手势拿着旧节点凭空画 ghost |
+
+落点判定全部复用 plait，**不要自己算**。注意它有中心盲区
+（`directionDetector` 用严格不等式，节点正中心落在所有方向之外 → 松手是 no-op）。
+
+验证：`node scripts/mobile-touch-dnd-verify.js`（23 项）
+写测试时**必须用 CDP `Input.dispatchTouchEvent`**，`page.mouse` 的 `pointerType`
+是 `mouse`，走不到这条路径（实测结构不变）。
+
 ## 移动端避让输入法
 
 三处要一起改，漏一处就有地方被键盘盖住：
@@ -203,6 +223,7 @@ cd dist/apps/web && npx http-server -p 4401 -c-1 &
 node scripts/desktop-smoke.js         # 9 项
 node scripts/desktop-export-smoke.js  # 5 项
 node scripts/mobile-verify.js         # 15–17 项（视分支而定）
+node scripts/mobile-touch-dnd-verify.js # 23 项（长按拖拽改层级）
 node scripts/mobile-keyboard-verify.js # 9 项
 node scripts/mobile-keyboard-layout-verify.js # 13 项（键盘遮挡避让）
 node scripts/mobile-save-as-verify.js # 9 项（另存为文件名）
@@ -220,6 +241,8 @@ node scripts/mobile-save-as-verify.js # 9 项（另存为文件名）
 | 顶部工具栏溢出 | `.draw-toolbar` 有 `max-width` + `overflow-x`，宽度断言永远通过；按钮被挤出屏幕不会报警 |
 | 44px 约定 | 脚本阈值是 40px，比约定宽松 |
 | 视觉质量 | 断言的是几何位置，不判断美观 |
+| 触摸手势 | 只有 `mobile-touch-dnd-verify.js` 用 CDP 发真实触摸；其它脚本点节点用的是 `page.mouse`（`pointerType=mouse`），**测不到触屏专属路径** |
+| 真机手感 | 长按 300ms、容差 10px 是在桌面 Chrome 的触摸模拟里定的，真实手机的按压抖动更大，可能需要调 |
 
 拿不准时用 `oil_ui_shoot` 之类的截图工具实际看一眼。
 

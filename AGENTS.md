@@ -62,6 +62,7 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
    node scripts/desktop-save-name-verify.js    # 另存为/导出默认文件名 5 项
    node scripts/packaged-verify.js        # 打包后的 exe 端到端（需先打包）
    node scripts/mobile-verify.js          # 移动端布局，16 项（视分支 15–17）
+   node scripts/mobile-touch-dnd-verify.js # 移动端长按拖拽改层级，23 项
    node scripts/mobile-keyboard-verify.js # 移动端键盘唤起 6 项
    node scripts/mobile-keyboard-layout-verify.js # 键盘遮挡避让 13 项
    node scripts/mobile-save-as-verify.js  # 另存为文件名 9 项
@@ -111,12 +112,22 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
 - 分支 `develop`，基线（上游 `b138ff8`）之上有本地改动
 - **全部改动在暂存区，尚未 commit**（`git diff --cached --name-only | wc -l` 看实时数量）
 - 已验证可用：Windows 安装版、Android APK
+- 已验证：移动端长按拖拽节点改层级 / 顺序（`mobile-touch-dnd-verify.js` 23 项）。
+  ⚠️ 但**只在本机 Chrome 触摸模拟下验证过**，阈值（长按 300ms、容差 10px）
+  是按模拟器的抖动定的，真机手感未确认
 - 未验证：Android 真机的中文输入法表现（需人工确认）。
   键盘遮挡避让已在浏览器里用注入高度验证几何正确（`mobile-keyboard-layout-verify.js`），
   真机上"键盘真的弹出 + 画布跟手上移"仍需人工确认
 
 ## 已知限制
 
+- ⚠️ **`desktop-smoke.js` 在本机跑不起来**（`electron.launch: Target page, context or
+  browser has been closed`）。已在**未改动的干净基线**上用 `git stash` 复验，
+  同样失败 —— 是环境问题，不是代码回归。做桌面端改动前先解决它
+  （查 Electron 版本是否完整、`apps/desktop/node_modules` 是否装全、杀软是否拦截），
+  否则改完桌面端没有自动化兜底。
+  其余桌面脚本（`desktop-export-*` / `desktop-save-name-*` / `packaged-verify`）同样依赖
+  Electron 启动，大概率一并不可用
 - Windows 安装包未做代码签名，首次运行有 SmartScreen 提示
 - 未接入自动更新（`publish: null`）
 - `npm run format:check` 在 Windows 上会因 CRLF 报约 **180 个文件**错误（数值会随新增文件浮动），

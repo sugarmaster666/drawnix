@@ -97,6 +97,66 @@ Electron **不支持** File System Access API 的写文件能力——
 它读 WeakMap，进出编辑态不产生 operation，组件不会重渲染，值永远是旧的。
 改用 `text-editing.ts` 的 MutationObserver store（见第四节）。
 
+### 决策：移动端节点拖拽做成「长按 300ms」而不是「按下即拖」
+
+#### 现象
+
+桌面端鼠标能把节点拖到别的节点上改层级（plait 内置 `withNodeDnd` 实现了），
+移动端拖不动 —— 而且不是"没实现"，是"实现了一半被浏览器打断"：
+拖到一半留下半透明 ghost，松手也不消失。
+
+### 根因（实测，不是推测）
+
+触摸拖动会被浏览器判定成"滚动画布"手势。一旦认定，浏览器做两件事：
+发 `pointercancel`，并且不再派发 `pointermove`。而 plait 的收尾代码
+（移除 ghost、执行落点插入）只挂在 `globalPointerUp` 上 —— 它再也等不到。
+
+探针数据（412×915 触屏模拟，拖一个子节点）：
+
+| 做法 | pointermove 次数 | pointercancel | globalPointerUp | 结果 |
+| --- | --- | --- | --- | --- |
+| 不干预 | 4（断掉） | 1 | **0** | ghost 永久残留，层级不变 |
+| 拦 touchmove 默认行为 | 16（全程） | 0 | 1 | ghost 回收，层级改变 |
+
+**为什么别的插件没兜住**：`withMoving.touchMove` 里确实有 `preventDefault()`，
+但条件是 `startPoint && activeElements.length`，而 `isMovable` 只对**根节点**
+（`PlaitMind`）返回 true。子节点拖动走 `withNodeDnd` 的 pointer 通道，
+不经过那段判断，于是没人拦这个手势。
+#### 根因（实测，不是推测）
+### 为什么必须"长按"，不能"按下即拖"
+
+触屏上「从节点上起手拖动」在旧行为里是**平移画布**。
+一按就抢会把平移废掉：手指落在任何节点上都变成拖节点。长按把两者分开 ——
+轻扫仍是平移，按住再拖才是移动节点。
+
+300ms / 10px 容差是权衡结果：plait 自己的框选用 400ms，拖节点的意图比框选明确，
+所以取更短的 300ms；容差 10px 是手指按压时的自然抖动幅度。
+**这两个值是在桌面 Chrome 的触摸模拟里定的，真机抖动更大，可能需要调。**
+
+### 顺带堵掉的一个旧 bug：幽灵节点
+
+`withNodeDnd.pointerDown` 只要在节点上按下就记下 `activeElements`，
+随后第一个超过 5px 的 `pointerMove` 就开始画 ghost，且**只在 `globalPointerUp` 里清**。
+触屏用户"点住节点往下滑想平移"时正好触发，浏览器随即接管并发 `pointercancel`，
+#### 为什么必须"长按"，不能"按下即拖"
+
+修法有两条，都必要：
+
+1. `candidate` 期间**不把 `pointerMove` 转给 plait** —— 它从没看见这次移动，就不会建 ghost；
+2. `pointercancel` 时替它调一次 `globalPointerUp` —— 清掉那些"已经记下但收不到收尾"的状态。
+
+第 2 条必须调它自己的函数而不是自己复刻清理逻辑：那段代码还要处理 abstract 与
+`rightNodeCount`，自己拼容易漏。此时 `dropTarget` 必为 null（我们没转发过
+pointerMove），所以不会误插入元素。
+
+#### 顺带堵掉的一个旧 bug：幽灵节点
+
+**没有重写任何 DnD 逻辑**。落点判定（`detectDropTarget`）、插入、abstract 处理、
+ghost 绘制全部复用 plait 原有实现，插件只负责"把手势从浏览器手里抢回来"。
+
+> ⚠️ plait 的落点判定有**中心盲区**：`directionDetector` 用严格不等式，
+> 节点正中心不落在任何方向里 → 松手是 no-op。这是它自身的行为，不要当 bug 修。
+
 ## 四、移动端输入法不弹出（最隐蔽的一个）
 
 ### 现象
@@ -109,7 +169,7 @@ Electron **不支持** File System Access API 的写文件能力——
 ```
 双击 → contenteditable 变 true    （13ms）
      → DOM 真正 focus            （约 108ms 后）
-```
+#### 没做什么
 
 Android WebView **只在用户手势的同步执行栈内 focus 可编辑元素才弹键盘**。
 这 108ms 的间隔已脱离手势窗口，所以键盘不弹。

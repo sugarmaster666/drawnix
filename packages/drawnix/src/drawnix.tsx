@@ -28,6 +28,7 @@ import { buildDrawnixHotkeyPlugin } from './plugins/with-hotkey';
 import { buildToolStateSyncPlugin } from './plugins/with-tool-state-sync';
 import { withMobileKeyboard } from './plugins/with-mobile-keyboard';
 import { buildMobileHideBuiltinAddPlugin } from './plugins/with-mobile-hide-builtin-add';
+import { buildMobileTouchDndPlugin } from './plugins/with-mobile-touch-dnd';
 import { withFreehand } from './plugins/freehand/with-freehand';
 import { ThemeToolbar } from './components/toolbar/theme-toolbar';
 import { buildPencilPlugin } from './plugins/with-pencil';
@@ -229,6 +230,9 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     buildToolStateSyncPlugin(syncBoardPointerToToolState),
     // 必须放在 withMind 之后：要包装已经就位的 pointerUp 才能拦住内置 + 的点击
     buildMobileHideBuiltinAddPlugin(appState.isMobile),
+    // 必须放在 withMind 之后：要包在 plait 内置 withNodeDnd 的外层，
+    // 在它收到 pointercancel 之前先把手势从浏览器手里抢回来（详见插件注释）
+    buildMobileTouchDndPlugin(appState.isMobile),
     // 必须放最后：要在所有编辑相关插件就位后再挂键盘观察
     withMobileKeyboard,
   ];

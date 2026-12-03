@@ -67,4 +67,13 @@
     .plait-board-container .add-button {
         visibility: hidden;
     }
+
+    // 长按节点 300ms 后的「可以拖了」提示（class 由 plugins/with-mobile-touch-dnd.ts 添加）。
+    // 触屏没有 hover，长按若毫无反馈，用户会以为没生效而松手重按。
+    // 只做轻微抬升 + 描边，不改变布局尺寸 —— 尺寸一变 plait 会重算节点位置。
+    .plait-board-container g.long-press-ready > g,
+    .plait-board-container g.long-press-ready > foreignObject {
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28));
+        opacity: 0.9;
+    }
 }

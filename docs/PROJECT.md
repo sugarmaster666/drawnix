@@ -153,7 +153,8 @@ Android WebView **不处理 `blob:` URL 的下载**——`DownloadListener` 拿�
 | `mind-node-shortcuts.tsx` | 不渲染 | **固定右下角**（键盘弹出时上移） | **CSS `absolute`** | **本地新增**：加子/加同级 + 复制/粘贴 |
 | `mobile-keyboard-viewport.tsx` | 不渲染 | 无渲染 | — | **本地新增**：键盘弹出时平移画布，把编辑中的节点拉进可见区（含横向） |
 | `with-mobile-hide-builtin-add.ts` | 不启用 | 启用 | — | **本地新增**：拦截被隐藏的内置「+」的点击 |
-| `node-clipboard.ts` | 常驻 | 常驻 | 内存 | **本地新增**：节点复制/粘贴（移动端改层级的主要手段） |
+| `with-mobile-touch-dnd.ts` | 不启用 | 启用 | — | **本地新增**：长按节点拖动改层级 / 顺序（插件，见第六节） |
+| `node-clipboard.ts` | 常驻 | 常驻 | 内存 | **本地新增**：节点复制/粘贴（移动端改层级的另一种手段） |
 | `save-as-dialog/` | 不弹 | Capacitor 下弹出 | floating-ui Dialog | **本地新增**：另存为前确认文件名 |
 
 > 前 5 组在 `styles/index.scss` 里有 `position: absolute` 块；
@@ -227,8 +228,45 @@ Android WebView **不处理 `blob:` URL 的下载**——`DownloadListener` 拿�
 | `with-pencil.ts` | 手写笔模式 |
 | `with-common.tsx` | 图片渲染、i18n 桥接 |
 | `with-mobile-keyboard.ts` | **本地新增**：移动端唤起输入法 |
+| `with-mobile-touch-dnd.ts` | **本地新增**：移动端长按拖动节点改层级 / 顺序 |
 
 **新增画布行为时，写一个插件并在 `drawnix.tsx` 注册**，不要改 `node_modules`。
+
+### 移动端长按拖拽节点（`with-mobile-touch-dnd.ts`）
+
+plait 内置的 `withNodeDnd` 实现了拖拽改层级，**桌面鼠标可用**，触屏不行。
+不是"没实现"，是"实现了一半被浏览器打断"：拖到一半留下 ghost，松手也不消失。
+
+原因：触摸拖动会被浏览器判定成滚动画布，于是发 `pointercancel` 并停止派发
+`pointermove`；而 plait 的收尾代码只在 `globalPointerUp` 里，它再也等不到。
+实测：不干预时 `pointermove` 只到 4 次就断；拦掉 `touchmove` 默认行为后到 16 次，
+`globalPointerUp` 正常调一次，ghost 回收、层级改变。
+
+插件做的事只有两件：
+
+1. 命中可拖拽节点（非根、非抽象）后起 300ms 长按计时器；计时内移动超过 10px
+   就判定为"想平移画布"，放弃候选。
+2. 长按成立后在 `touchMove` 里 `preventDefault()`，把手势抢回来。
+
+之后 plait 原有落点判定、插入逻辑、ghost 清理全部复用，**没有重写任何 DnD 逻辑**。
+
+三个容易踩的点：
+
+- **必须长按**。一按就抢会把"从节点上起手平移画布"废掉，那是明显的退步。
+- **`candidate` 期间不能把 `pointerMove` 转给 plait**。它只要见到超过 5px 的移动
+  就开始画 ghost，而浏览器接管后收尾代码跑不到，ghost 永久残留。
+  实测：只修"抢手势"不修这个，平移一次画布就冒出一个幽灵节点。
+- **`pointercancel` 要替 plait 收尾**。它的 DnD 状态只在 `globalPointerUp` 里清，
+  cancel 时调一次它自己的 `globalPointerUp` 即可（此时 `dropTarget` 必为 null，
+  不会误插入）。
+
+验证：`node scripts/mobile-touch-dnd-verify.js`（23 项）。
+必须用 CDP `Input.dispatchTouchEvent` 发真实触摸——
+`page.mouse` 的 `pointerType` 是 `mouse`，走不到这条路径。
+
+> plait 的落点判定有**中心盲区**：`directionDetector` 用严格不等式，节点正中心
+> 不落在任何方向里 → 松手是 no-op。这是它自身的判定，不是本插件的问题。
+> 写测试时落点要避开正中心（拖右侧 3/4 处 = 成为子节点，拖下方 8px = 换序）。
 
 ## 七、i18n
 
@@ -267,6 +305,7 @@ Nx workspace，但只用最基础的能力（无 remote cache、无 cloud）。
 | `desktop-save-name-verify.js` | 另存为/导出的默认文件名 | 检查主进程收到的 `defaultPath` | 见下 |
 | `packaged-verify.js` | **打包后的 exe** 端到端 | 同上两套断言，跑在 `dist/desktop/win-unpacked` | 需先打包 |
 | `mobile-verify.js` | 移动端布局 + 节点操作 | 检查 DOM 几何位置、节点数变化 | :4401 静态服务 |
+| `mobile-touch-dnd-verify.js` | **长按拖拽改层级 / 顺序** | CDP 真实触摸 + 读 plait 数据模型比对树结构 | :4401 静态服务 |
 | `mobile-keyboard-verify.js` | 移动端输入法唤起 | 检查调用时机间隔 | :4401 静态服务 |
 | `mobile-keyboard-layout-verify.js` | 键盘弹出时三条避让 | 注入键盘高度后查 DOM 几何 | :4401 静态服务 |
 | `mobile-save-as-verify.js` | 另存为文件名 | 检查对话框预填与宿主分支 | :4401 静态服务 |
