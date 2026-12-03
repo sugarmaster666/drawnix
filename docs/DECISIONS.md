@@ -22,9 +22,9 @@ Electron **不支持** File System Access API 的写文件能力——
 `showSaveFilePicker` 有已知 bug 会创建空文件（electron#33648）。
 所以桌面端必须走 IPC + `dialog.showSaveDialog`。
 
-## 二、便携版启动慢（已定论，勿再"优化"）
+## 二、便携版：已从打包目标中移除（硬启动缺陷）
 
-**现象**：用户反馈便携版启动要 6-7 秒。
+**现象**：便携版启动要 6-7 秒。
 
 **实测归因**：
 
@@ -37,10 +37,14 @@ Electron **不支持** File System Access API 的写文件能力——
 **根因**：便携版每次启动都要把 345 MB 的 Electron 运行时解压到
 `%TEMP%\<随机名>\`。单独测解压本身要 **4.2 秒**。
 
-**结论**：这是便携版格式的固有代价，不是代码问题，**无法通过优化代码解决**。
-建议用户用安装版。若坚持免安装，可改用 zip 分发（手动解压一次，之后 1.5 秒）。
+**结论**：这是便携版格式的**固有代价**，不是代码问题，**无法通过优化代码解决**。
+用户判定这是"硬启动缺陷"，已于 `apps/desktop/electron-builder.json` 中
+**移除 `portable` 目标** —— 现在只产安装版（NSIS），打包更快、产物更少。
 
-**不要**再去尝试"优化启动速度"——除非换分发格式。
+**不要**再把 `portable` 加回 `target`，也不要再尝试"优化便携版启动速度"。
+
+**如果将来确实需要免安装分发**：用 zip 打包 `dist/desktop/win-unpacked/`
+（手动解压一次，之后启动 ~1.5 s）。这是唯一不踩这个坑的免安装形式。
 
 ## 三、移动端布局
 
@@ -429,6 +433,96 @@ URI 存在 `localStorage` 的 `drawnix_saf_save_uri`。
   点按过程中 plait 会清空 selection，底部工具栏读到的选中态不可靠，
   粘贴容易落到根层级。快捷条里的 `mindTarget` 是确定的。
 
+### 决策：保存要给反馈，而且「取消」不能说成「已保存」
+
+**问题**：用户按 Ctrl+S 之后画布毫无变化，不知道到底存没存成。
+
+**根因两层**：
+
+1. 保存有三个入口——菜单、`mod+s`、`mod+shift+s`——**只有菜单那条挂了 toast**，
+   两个快捷键路径在 `.then()` 里只更新 `fileHandle`，没有任何可见反馈。
+2. 只靠 `fileHandle` 判断不出「写没写」。用户取消时 `fileSave` **故意保留旧句柄**
+   （否则「保存」会降级成「另存为」，那是明显的退步），
+   于是「取消」和「成功覆写」拿到的句柄一模一样。
+
+**修法**：
+
+- `fileSave` 的返回值从 `FileSystemHandle | null` 改成 `{ handle, canceled }`。
+  句柄语义不变，只是把「取消」这个信号显式带出来。
+- 浏览器分支把 `showSaveFilePicker` 抛的 `AbortError` 收成 `canceled: true`。
+  以前这个 rejection 直接冒到调用方：`.then()` 不执行、控制台报未捕获异常，
+  而「取消」和「写失败」看起来完全一样。
+- 三处入口统一走 `data/save-feedback.ts`（`saveWithFeedback` / `saveAsWithFeedback`），
+  三条语义分开：成功 →「已保存」+ 文件名；取消 → 不提示也不报错；抛异常 →「保存失败」。
+  提示里带文件名是因为用户需要确认"存到哪了"。
+
+**注意**：`mod+s` 在文本编辑态下**不触发**（plait 只在非编辑态处理这个快捷键）。
+这是合理的——正在打字时不该被抢走——但写验证脚本时容易踩：
+点一下节点就进了编辑态，再按 Ctrl+S 什么都不会发生。
+
+### 决策：桌面端记住上次保存的文件夹
+
+**问题**：`showSaveDialog` 的 `defaultPath` 写死 `app.getPath('documents')`，
+常用目录每次都要重新翻一遍。
+
+**修法**：`apps/desktop/main.js` 把上次落盘的目录记在
+`userData/save-location.json`（**不用 localStorage**：渲染进程在 `file://`
+下的存储随时可能被清，而且这份记忆跨窗口/跨会话都该有效）。
+
+- 落盘**成功之后**才记 —— 写失败时不该把一个"看起来成功"的位置记下来
+- 读出来先 `fs.stat` 确认还是目录；用户删了/换了机器同步过来就退回文档目录
+- 记忆失败（磁盘只读之类）只 warn，不影响本次保存
+
+### 决策：空格进编辑，光标落在文字末尾
+
+**用户反馈两条，其实是同一个动作的两半**：按空格没反应；进去之后原有文字被全选。
+
+**根因**（都在 plait 内部）：
+
+1. plait 的 mind 快捷键用 `!isVirtualKey(event) && !isSpaceHotkey(event)` 判断
+   "要不要进编辑"。空格被显式排除，所以既不进编辑也不输入空格；
+   而 core 的 `withHandPointer` 还会对空格 `preventDefault()`（空格是临时抓手），
+   浏览器也不会补一个空格。**按下去什么都不发生。**
+2. `TextManage.edit()` 用 `Transforms.select(editor, [0])` 设选区 ——
+   那是"选中第一个顶层节点"，在单行段落里等价于**整段全选**。
+   接着输入的第一个字把原文整个替换掉；想追加得先按 End，多一步。
+
+**修法**：`plugins/with-enter-edit-with-space.ts` 包装 `board.keyDown`，
+选中单个有 TextManage 的元素时空格 → 吃掉按键、`edit()`、再把选区收到 `Editor.end()`。
+
+- **双击和字母键保持原样**（全选）。想"替换整段"时那个行为是对的，
+  空格只是补一条"追加"的路，不是把原有交互改掉
+- 用 `getTextManages()` 而不是 `getFirstTextManage()`：后者找不到时会
+  `console.warn`，而"选中的是图片"属于正常情况，每次按空格刷一条警告是噪音
+- 没有任何可编辑目标时**必须把事件交回** `keyDown` —— 空格在画布上还是临时抓手
+- 触屏上 `edit()` 内部用 `setTimeout` 设选区，会把全选盖回来，
+  所以要补一次 `setTimeout(() => collapseCaretToEnd(...), 0)`
+
+### 决策：画笔模式给显式黑色笔尖光标
+
+**问题**：用户反馈进画笔模式后光标"先是黑的，马上变成白色（看不见）"，
+白色画布上找不到笔尖。
+
+**根因**：`packages/drawnix` 里原先**没有画笔专属光标**，落到了 `@plait/draw` 的兜底规则：
+
+```scss
+.plait-board-container:not(.pointer-text):not(.pointer-selection):not(.pointer-hand)
+  .board-host-svg { cursor: crosshair; }
+```
+
+系统 `crosshair` 以白色为主、只有极细的黑边，在白底上几乎和背景融在一起，
+并且十字本身不指示落笔点。
+
+**修法**：`styles/index.scss` 给四个画笔型 pointer（`feltTipPen` / `nibPen` /
+`artisticBrush` / `markerHighlight`）配同一个黑色笔尖光标 SVG，
+**自带白色描边打底**（深色 / 星空主题下也看得见），热点定在笔尖 `2 2`。
+
+- 只照顾 `feltTipPen` 会留同样的坑：另外三个 pointer 目前没接进工具栏，
+  但一旦接进来又会退回"看不见"
+- **橡皮擦的圆形光标不能被覆盖**（它有独立语义，热点在中心 `10 10`）
+- 截图抓不到 CSS 光标（光标不进页面像素），验证脚本读的是
+  `getComputedStyle(...).cursor` 的真实计算值
+
 ## 五、构建环境
 
 ### JDK 版本
@@ -465,8 +559,57 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-bu
 
 ### 图标尺寸
 
-`electron-builder` 要求 Windows 图标至少 256×256。
-上游的 `favicon.ico` 只有 32×32，会直接报错。现用 1700×1700 的 PNG。
+`electron-builder` 要求 Windows 图标至少 256×256。上游的 `favicon.ico` 只有 32×32，会直接报错。现用 1700×1700 的 PNG。
+
+### 打包产物的去向与"旧包陷阱"
+
+**两个输出目录，别搞混**：
+
+| 目录 | 谁写 | 内容 |
+| --- | --- | --- |
+| `dist/desktop/` | `electron-builder`（由 `electron-builder.json` 的 `directories.output` 决定） | 完整产物：exe、`.blockmap`、`win-unpacked/`、`builder-debug.yml` |
+| `release/` | 我们的脚本 | 只放**给人下载的那几个文件**（桌面 exe + Android apk） |
+
+**踩过的坑**：`release/` 原来靠人工从 `dist/desktop/` 复制。结果出现过
+「`release/` 里的 exe 还是上周打的，但看起来一切正常」——
+发给别人装的是旧版，没有任何报错。
+
+**现在的做法**：`scripts/desktop.js` 打包完自动收口（`publishToRelease`），
+与 `scripts/android-build.js` 的行为对齐。两个关键细节：
+
+1. **按构建开始时间筛**（`mtimeMs >= buildStartedAt`），
+   而不是把 `dist/desktop/*.exe` 全搬。否则改了版本号重新打包后，
+   上一版的 exe 会被一起复制进去，还是分不清哪个新。
+   留了 1 秒余量，因为有些文件系统时间戳精度只到秒。
+2. **排除 `*.__uninstaller.exe`**。NSIS 打包时会生成
+   `Drawnix-x.y.z-win-x64.__uninstaller.exe`，那是嵌进安装包的卸载器，
+   不是给用户的产物。
+
+### 打包时看不到下载进度 ≠ 没缓存
+
+`electron-builder` 日志里的 `downloaded label=electron progress=100%`
+在有缓存时也会打印——它是"从缓存解出"的意思，不代表真的走了网络。
+缓存位置：
+
+```
+%LOCALAPPDATA%\electron\Cache                              # electron-vXX-win32-x64.zip
+%LOCALAPPDATA%\electron-builder\Cache\{nsis,nsis-resources,7zip,icons}
+```
+
+判断"要不要设镜像"看这两个目录在不在、有没有对应版本，而不是看日志。
+
+### Windows 下 `win-unpacked` 改名会失败（可忽略）
+
+打包时可能看到：
+
+```
+directory rename failed, retrying ... code=EPERM
+directory rename failed repeatedly; falling back to copy+delete
+```
+
+原因是上一次的 `win-unpacked/Drawnix.exe` 还在被占用（杀软扫描、
+或者有窗口没关干净）。electron-builder 会自动降级成"复制 + 删除"，
+**最终产物是正确的**，不用管。若反复失败且产物异常，先确认没有 Drawnix 进程在跑。
 
 ## 六、测试脚本的坑
 
@@ -484,6 +627,14 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-bu
 | 导出的 PNG 坐标换算 | 用 `viewBox` 宽高算统一缩放，节点位置整体错位 | 上游把「含 padding 的 viewBox」塞进「不含 padding 的 canvas」，**横竖比例不相等**，要分别算 `scaleX/scaleY` |
 | 1 倍截图量不出亚像素 | `|上留白-下留白|` 恰好落在 1~2px 量化误差内，判定不稳 | 用 `deviceScaleFactor: 4`，与应用内 4 倍导出用同一把尺子 |
 | 文字几何用 DOM 量不准 | `Range` / `getBoundingClientRect` 返回**行盒**，换行后和字形框不一致 | 要「字形」就光栅化成 canvas 数深色像素的 bbox |
+| 直接删 toast 的 DOM | 断言"第二次保存没有提示" | **在 React 背后删节点会破坏它内部状态**：组件记着"已渲染过"，后续 `showToast` 更新到同一位置，再也测不到新 toast。改用"等它自然消失"（`waitForSelector` 反向） |
+| 两次提示文案相同 | 保存两次文件名一样，DOM 毫无变化，`MutationObserver` 也区分不出 | 同上：先等前一条消失，再触发第二次，"是否存在"才是可靠判据 |
+| 测试替身的 `createWritable` 复用流 | 第二次保存抛 `Destination stream closed` | 真实 `FileSystemWritableFileHandle` **每次都给新流**。替身要每次 `new WritableStream(...)` |
+| 测试替身的 `createWritable` 返回普通对象 | 抛 `parameter 1 is not of type 'WritableStream'` | browser-fs-access 走 `blob.stream().pipeTo(writable)`，必须返回**真** `WritableStream` |
+| 点击节点就进编辑态 | Ctrl+S 保存快捷键测不到 | 单击思维导图节点会让 plait 直接进文本编辑，而编辑态下 plait 不处理 `mod+s`（合理）。测保存时把鼠标移到**空白处**，不要点节点 |
+| 保存后测"再来一次" | 状态看起来卡住 | 取消/成功后 `fileHandle` 的语义不同，要先确认上一次真的收尾了（见 `web-save-feedback-verify.js` 的断言顺序） |
+| PowerShell 读 UTF-8 文件 | 中文全变乱码，误判"缺 i18n key" | `Get-Content` 默认按本地代码页（GBK）。用 `[System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8)` |
+| 打包产物想验证是否含新代码 | 手工解包后凭印象判断 | `npx asar extract app.asar <dir>` 后**逐条 grep 特征字符串**（i18n key、CSS 选择器、函数名），别只看文件时间 |
 
 ## 六点五、导出图片的文字不居中（Windows 反馈，已修）
 

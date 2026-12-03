@@ -60,7 +60,11 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
    node scripts/desktop-export-smoke.js   # 导出 PNG 端到端 5 项
    node scripts/desktop-export-align-verify.js # 导出图文字竖直对齐 8 项
    node scripts/desktop-save-name-verify.js    # 另存为/导出默认文件名 5 项
+   node scripts/desktop-save-feedback-verify.js # 保存提示 + 记住上次目录 11 项
+   node scripts/desktop-space-edit-verify.js   # 空格进编辑且光标在末尾 10 项
+   node scripts/desktop-pen-cursor-verify.js   # 画笔模式光标可见 9 项
    node scripts/packaged-verify.js        # 打包后的 exe 端到端（需先打包）
+   node scripts/web-save-feedback-verify.js # 浏览器保存提示 / 取消语义 12 项
    node scripts/mobile-verify.js          # 移动端布局，16 项（视分支 15–17）
    node scripts/mobile-touch-dnd-verify.js # 移动端长按拖拽改层级，23 项
    node scripts/mobile-keyboard-verify.js # 移动端键盘唤起 6 项
@@ -121,13 +125,13 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
 
 ## 已知限制
 
-- ⚠️ **`desktop-smoke.js` 在本机跑不起来**（`electron.launch: Target page, context or
-  browser has been closed`）。已在**未改动的干净基线**上用 `git stash` 复验，
-  同样失败 —— 是环境问题，不是代码回归。做桌面端改动前先解决它
-  （查 Electron 版本是否完整、`apps/desktop/node_modules` 是否装全、杀软是否拦截），
-  否则改完桌面端没有自动化兜底。
-  其余桌面脚本（`desktop-export-*` / `desktop-save-name-*` / `packaged-verify`）同样依赖
-  Electron 启动，大概率一并不可用
+- ~~`desktop-smoke.js` 在本机跑不起来~~ —— **已解决，本机全部桌面脚本可跑**。
+  早先失败的原因是环境（Electron 启动被拦），与本仓库代码无关；
+  现在前置 A + 前置 B 做完后，`desktop-smoke` / `desktop-export-*` /
+  `desktop-save-name-*` / `desktop-save-feedback` / `desktop-space-edit` /
+  `desktop-pen-cursor` 都能稳定通过。
+  若再次遇到 `Target page, context or browser has been closed`，
+  先确认 `apps/desktop/node_modules` 装全、`apps/desktop/renderer/` 已生成
 - Windows 安装包未做代码签名，首次运行有 SmartScreen 提示
 - 未接入自动更新（`publish: null`）
 - `npm run format:check` 在 Windows 上会因 CRLF 报约 **180 个文件**错误（数值会随新增文件浮动），

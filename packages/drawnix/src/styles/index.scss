@@ -241,6 +241,40 @@
             cursor: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHZpZXdCb3g9IjAgMCAyMCAyMCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTAiIGN5PSIxMCIgcj0iNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNjY2IiBzdHJva2Utd2lkdGg9IjEuNSIvPgo8L3N2Zz4=') 10 10, crosshair !important;
         } 
     }
+    /*
+     * 画笔模式的光标。
+     *
+     * 用户反馈：进画笔模式后光标「先是黑的，马上就变成白色（看不见）」，
+     * 白色画布上根本找不到笔尖在哪。
+     *
+     * 成因：这里原来没有画笔专属光标，落到了 `@plait/draw` 的兜底规则——
+     *   `.plait-board-container:not(.pointer-text):not(.pointer-selection):not(.pointer-hand)
+     *    .board-host-svg { cursor: crosshair }`
+     * 系统 crosshair 是**白色为主、只有一点点黑边**的细十字，
+     * 在白色画布上几乎要和背景融掉，换个显示器或缩放比例就彻底看不见；
+     * 而且十字本身不指示落笔点。
+     *
+     * 改成显式的黑色笔尖光标（自带白色描边兜底，深色主题下也看得见），
+     * 热点定在笔尖 (2,2)，落笔点与看到的笔尖一致。
+     *
+     * 四个画笔型 pointer 都要给：nibPen / artisticBrush / markerHighlight
+     * 目前虽然没接进工具栏，但 `getFreehandPointers()` 之外仍有人可能切过去，
+     * 只照顾 feltTipPen 会留一个同样的坑。
+     *
+     * 用 `!important` 是为了压过上面那条 `:not()` 链 —— 我们这条写在后面本已胜出，
+     * 但 plait 的样式块在不同构建顺序下可能排到后面，加上更稳
+     * （`pointer-eraser` 那条也是这么处理的）。
+     */
+    &.pointer-feltTipPen,
+    &.pointer-nibPen,
+    &.pointer-artisticBrush,
+    &.pointer-markerHighlight {
+        .board-host-svg {
+            cursor: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBkPSJNMS41IDEuNSBMNC42MSA4LjI5IEwxMy44IDE3LjQ4IEwxNy40OCAxMy44IEw4LjI5IDQuNjEgWiIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xLjUgMS41IEw0LjYxIDguMjkgTDEzLjggMTcuNDggTDE3LjQ4IDEzLjggTDguMjkgNC42MSBaIiBmaWxsPSIjMTExIi8+PHBhdGggZD0iTTQuNjEgOC4yOSBMOC4yOSA0LjYxIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS4zIi8+PHBhdGggZD0iTTEzLjggMTcuNDggTDE3LjQ4IDEzLjgiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjMiLz48L3N2Zz4=')
+                2 2,
+                crosshair !important;
+        }
+    }
     .slate-editable-container {
         cursor: inherit !important;
     }

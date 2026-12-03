@@ -147,6 +147,7 @@ export interface Translations {
   'toast.savedToFile': string;
   'toast.savedToFileAndroid': string;
   'toast.savedAsFile': string;
+  'toast.saveFailed': string;
 
   // Link popup items
   'popupLink.delLink': string;

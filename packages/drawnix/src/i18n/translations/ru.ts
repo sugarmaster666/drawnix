@@ -143,6 +143,7 @@ const ruTranslations: Translations = {
   'toast.savedToFile': 'Сохранено',
   'toast.savedToFileAndroid': 'Сохранено в выбранное вами место',
   'toast.savedAsFile': 'Сохранено как новый файл',
+  'toast.saveFailed': 'Не удалось сохранить, попробуйте ещё раз',
 
   // Link popup items
   'popupLink.delLink': 'Удалить ссылку',

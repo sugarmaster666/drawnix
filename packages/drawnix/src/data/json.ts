@@ -83,6 +83,19 @@ export const saveAsJSON = async (board: PlaitBoard, name: string = getRootNodeNa
 };
 
 /**
+ * 保存结果。
+ *
+ * `canceled` 是给 UI 用的：用户在系统对话框里点了取消，
+ * 句柄仍然是原来的那个（不能让「保存」降级成「另存为」），
+ * 所以只靠 `fileHandle` 判断不出「到底写没写」——
+ * 拿它去决定要不要提示「已保存」，就会对着一次取消说「已保存」。
+ */
+export type SaveJSONResult = {
+  fileHandle: DrawnixFileHandle;
+  canceled: boolean;
+};
+
+/**
  * `existingFileHandle` 的语义（跨宿主）：
  * - 浏览器：FileSystemFileHandle，直接覆写原文件
  * - Electron：NativePathHandle，按绝对路径覆写，不弹对话框
@@ -102,14 +115,14 @@ export const saveJSON = async (
   existingFileHandle: DrawnixFileHandle = null,
   name?: string,
   silent = false
-) => {
+): Promise<SaveJSONResult> => {
   const serialized = serializeAsJSON(board);
   const blob = new Blob([serialized], {
     type: MIME_TYPES.drawnix,
   });
   const fallbackName = sanitizeFileBaseName(name ?? getRootNodeName(board));
 
-  const fileHandle = await fileSave(blob, {
+  const result = await fileSave(blob, {
     // 有句柄时沿用原名，避免每次保存都变成另一个名字
     name: existingFileHandle ? getHandleBaseName(existingFileHandle, fallbackName) : fallbackName,
     extension: 'drawnix',
@@ -117,7 +130,7 @@ export const saveJSON = async (
     fileHandle: existingFileHandle,
     silent,
   });
-  return { fileHandle };
+  return { fileHandle: result.handle, canceled: result.canceled };
 };
 
 const getHandleBaseName = (handle: FileSystemHandle, fallback: string): string => {

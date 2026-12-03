@@ -5,8 +5,10 @@
 export {
   fileOpen,
   fileSave,
+  getHandleDisplayName,
   isNativePathHandle,
   isSafUriHandle,
+  type FileSaveResult,
   type FileSystemHandle,
   type NativePathHandle,
   type SafUriHandle,

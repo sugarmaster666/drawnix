@@ -103,7 +103,72 @@
 
 如果要支持新的文件类型，改 `constants.ts` 里的 `MIME_TYPES`。
 
-验证：`node scripts/desktop-smoke.js`（会真实写文件并读回校验）
+### 保存反馈：三个入口共用一条路径
+
+保存有**三个**入口，各自的收尾逻辑都收敛在 `data/save-feedback.ts`：
+
+| 入口 | 位置 |
+| --- | --- |
+| 应用菜单「保存」/「另存为」 | `components/toolbar/app-toolbar/app-menu-items.tsx` |
+| `Ctrl+S` / `Cmd+S` | `plugins/with-hotkey.ts`（`mod+s`） |
+| `Ctrl+Shift+S`（另存为） | `plugins/with-hotkey.ts`（`mod+shift+s`） |
+
+**新增保存入口时不要自己写 toast**，调 `saveWithFeedback` / `saveAsWithFeedback`。
+它们已经处理了三种语义：成功 →「已保存」+ 文件名；取消 → 静默；异常 →「保存失败」。
+
+**⚠️ 不能只看 `fileHandle` 判断成功与否**：用户取消时我们**故意保留旧句柄**
+（否则「保存」会降级成「另存为」），所以 `fileSave` 额外返回 `canceled`。
+拿句柄当成功判据，就会对着一次取消说「已保存」。
+
+### 桌面端保存对话框的默认目录
+
+`apps/desktop/main.js` 的 `drawnix:save-file` 会读 `userData/save-location.json`
+里记的上次目录；写了新位置就在**落盘成功之后**更新它。
+不要在渲染进程里另记一份 —— `file://` 下 localStorage 随时会被清。
+
+验证：`node scripts/desktop-save-feedback-verify.js`（11 项）
+`node scripts/web-save-feedback-verify.js`（12 项，浏览器宿主）
+`node scripts/desktop-smoke.js`（会真实写文件并读回校验）
+
+## 改画布上的键盘交互
+
+**优先写成插件**（`plugins/` 下导出 `(board) => board`，在 `drawnix.tsx` 注册），
+不要改 `node_modules`。
+
+典型例子：`plugins/with-enter-edit-with-space.ts` —— 选中节点后按空格进编辑，
+并把光标收到文字末尾。它包装 `board.keyDown`，**只在命中目标时吃掉事件**，
+其余情况必须把事件交回原来的 `keyDown`。
+
+三个容易踩的点：
+
+| 坑 | 说明 |
+| --- | --- |
+| 空格已经被占用了 | core 的 `withHandPointer` 把它当「临时抓手」并 `preventDefault()`。没有可编辑目标时必须让它继续工作 |
+| 「全选」是 `edit()` 的默认行为 | plait 用 `Transforms.select(editor, [0])`，单行段落里等于整段全选。要"追加"就得在 `edit()` 之后立刻改写选区 |
+| 触屏上 `edit()` 是异步设选区 | 内部 `setTimeout`，会把你的选区盖回全选。要补一次 `setTimeout(..., 0)` |
+
+**不要用 `getFirstTextManage()` 试探有没有文本**：它找不到会 `console.warn`，
+而「选中的是图片」是正常情况。用 `getTextManages(element)[0]`。
+
+验证：`node scripts/desktop-space-edit-verify.js`（10 项，含"空格仍是临时抓手"的回归线）
+
+## 改画布光标
+
+光标来自两处，**改之前先确认是哪一处生效**：
+
+| 来源 | 位置 | 说明 |
+| --- | --- | --- |
+| 我们自己的 | `packages/drawnix/src/styles/index.scss` 的 `.plait-board-container.pointer-*` | 橡皮擦、画笔在这里 |
+| plait 的兜底 | `node_modules/@plait/draw/styles/styles.scss` | `:not(.pointer-text):not(.pointer-selection):not(.pointer-hand)` → `cursor: crosshair` |
+
+**只加自己那条不够时，要加 `!important`**：两条选择器权重接近，
+而 plait 的样式块在不同构建顺序下可能排到后面（`pointer-eraser` 那条就是这么处理的）。
+
+**系统 `crosshair` 在白底上几乎看不见**（以白色为主、只有细黑边）。
+要"看得见"就用自定义 SVG 光标，并且**自带白色描边打底**，否则深色主题下又会消失。
+
+验证：`node scripts/desktop-pen-cursor-verify.js`（9 项）
+⚠️ **截图抓不到 CSS 光标**（光标不进页面像素），必须读 `getComputedStyle().cursor`。
 
 ## 改导出图片
 
@@ -185,23 +250,58 @@ contextIsolation: true, nodeIntegration: false, sandbox: true
 ## 发版
 
 ```bash
-# 1. 改版本号（根 package.json）
+# 1. 改版本号（apps/desktop/package.json 控制桌面端产物名）
 # 2. 构建
 npm run build:web
-npm run desktop:build -- win
-npm run android:build
-# 3. 产物在 dist/desktop/ 与 android/app/build/outputs/apk/release/
+npm run desktop:build -- win     # 产物自动收进 release/
+npm run android:build            # 产物自动收进 release/
+# 3. 完整产物在 dist/desktop/ 与 android/app/build/outputs/apk/
+#    给人下载的直接看仓库根的 release/
 ```
 
 **签名密钥不入库**。`android/app/drawnix-release.keystore` 已在 `.gitignore`，
 本地首次构建需自行 `keytool -genkeypair` 生成（命令见 `docs/desktop-and-android.md`）。
+
+**Windows 只产 NSIS 安装版**，不再产便携版（有硬启动缺陷，见 `DECISIONS.md` 第二节）。
+不要把 `portable` 加回 `apps/desktop/electron-builder.json` 的 `win.target`。
+
+### 打包前的准备
+
+```powershell
+# 国内网络建议先设镜像（有缓存时不会真的走网络，见 DECISIONS 第五节）
+$env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'
+$env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-builder-binaries/'
+
+# 打包前必须先把 web 产物构建好（desktop:build 只做拷贝，不会自己 build）
+npm run build:web
+npm run desktop:build -- win
+```
+
+### 打包后怎么确认"装的是新代码"
+
+**别只看文件时间**。真正可靠的验证是解包 asar 逐条查特征串：
+
+```powershell
+npx asar extract dist/desktop/win-unpacked/resources/app.asar .asar-check
+# 然后 grep 你这次加的东西：
+#   renderer 的 CSS 里有没有新选择器
+#   renderer 的 JS 里有没有新 i18n key
+#   main.js 里有没有新函数名
+```
+
+⚠️ PowerShell 的 `Get-Content` 默认按本地代码页（GBK）读，
+**中文会变乱码导致误判"没找到"**。用：
+`[System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)`
+
+最省事的还是跑端到端：`node scripts/packaged-verify.js`（10 项，
+直接驱动 `dist/desktop/win-unpacked/` 里的真 exe）。
 
 ## 提交前检查清单
 
 ```bash
 npm run lint                          # 必须 0 错误
 npx tsc -p packages/drawnix/tsconfig.lib.json --noEmit   # 必须无输出
-npm run test                          # 全仓 36 项必须全绿（drawnix 包 33 项）
+npm run test                          # 全仓 35 项必须全绿（drawnix 包 31 项）
 ```
 
 验证脚本需要前置条件（详见 `AGENTS.md` 铁律 2）：
@@ -222,11 +322,16 @@ cd dist/apps/web && npx http-server -p 4401 -c-1 &
 ```bash
 node scripts/desktop-smoke.js         # 9 项
 node scripts/desktop-export-smoke.js  # 5 项
+node scripts/desktop-save-name-verify.js # 5 项（另存为/导出默认文件名）
+node scripts/desktop-save-feedback-verify.js # 11 项（保存提示 + 记住上次目录）
 node scripts/mobile-verify.js         # 15–17 项（视分支而定）
 node scripts/mobile-touch-dnd-verify.js # 23 项（长按拖拽改层级）
 node scripts/mobile-keyboard-verify.js # 9 项
 node scripts/mobile-keyboard-layout-verify.js # 13 项（键盘遮挡避让）
 node scripts/mobile-save-as-verify.js # 9 项（另存为文件名）
+node scripts/web-save-feedback-verify.js # 12 项（浏览器保存提示 / 取消语义）
+node scripts/desktop-space-edit-verify.js # 10 项（空格进编辑，光标在末尾）
+node scripts/desktop-pen-cursor-verify.js # 9 项（画笔模式光标可见）
 ```
 
 `npm run format:check` **跳过**，它在 Windows 上会因 CRLF 全量报错（既有问题）。

@@ -142,6 +142,7 @@ const viTranslations: Translations = {
   'toast.savedToFile': 'Đã lưu',
   'toast.savedToFileAndroid': 'Đã lưu vào vị trí bạn đã chọn',
   'toast.savedAsFile': 'Đã lưu thành tệp mới',
+  'toast.saveFailed': 'Lưu thất bại, vui lòng thử lại',
 
   // Link popup items
   'popupLink.delLink': 'Xóa liên kết',

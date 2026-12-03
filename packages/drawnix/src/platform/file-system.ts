@@ -34,6 +34,19 @@ export type FileSystemHandle =
   | NativePathHandle
   | SafUriHandle;
 
+/**
+ * 保存结果。
+ *
+ * 为什么要把 `canceled` 和句柄一起返回：句柄本身表达不了「用户按了取消」——
+ * 取消时我们**故意保留原句柄**（否则「保存」会降级成「另存为」），
+ * 于是「取消」和「成功覆写」拿到的句柄完全一样。
+ * 上层需要它来决定要不要提示「已保存」：提示了但其实没写，比不提示更糟。
+ */
+export type FileSaveResult = {
+  handle: FileSystemHandle | null;
+  canceled: boolean;
+};
+
 export const isNativePathHandle = (handle: unknown): handle is NativePathHandle =>
   !!handle &&
   typeof handle === 'object' &&
@@ -50,6 +63,28 @@ const createNativePathHandle = (filePath: string): NativePathHandle => ({
   __drawnixHandle: 'native-path',
   filePath,
 });
+
+/**
+ * 句柄对应的文件名（带扩展名），用来做保存成功的提示文案。
+ *
+ * 三种句柄的字段完全不同，散在调用方判断会把平台差异漏进业务组件，
+ * 所以统一收在这里。
+ */
+export const getHandleDisplayName = (
+  handle: FileSystemHandle | null | undefined
+): string | null => {
+  if (!handle) {
+    return null;
+  }
+  if (isNativePathHandle(handle)) {
+    return handle.filePath.split(/[\\/]/).pop() || handle.filePath;
+  }
+  if (isSafUriHandle(handle)) {
+    return handle.fileName || null;
+  }
+  const name = (handle as FileSystemFileHandle).name;
+  return name || null;
+};
 
 const toExtensionList = (extensions?: FILE_EXTENSION[]) =>
   extensions?.reduce((acc, ext) => {
@@ -146,7 +181,7 @@ export const fileSave = async (
      */
     silent?: boolean;
   }
-): Promise<FileSystemHandle | null> => {
+): Promise<FileSaveResult> => {
   const host = getHostKind();
   const resolvedBlob = await Promise.resolve(blob);
   const fileName = `${opts.name}.${opts.extension}`;
@@ -165,9 +200,9 @@ export const fileSave = async (
     });
     if (result.canceled || !result.filePath) {
       // 用户取消：保留原句柄，UI 状态不变
-      return (opts.fileHandle as FileSystemHandle) ?? null;
+      return { handle: (opts.fileHandle as FileSystemHandle) ?? null, canceled: true };
     }
-    return createNativePathHandle(result.filePath);
+    return { handle: createNativePathHandle(result.filePath), canceled: false };
   }
 
   if (host === 'capacitor') {
@@ -177,29 +212,54 @@ export const fileSave = async (
     // 这是「打开文件 → 保存」应该零弹窗的关键路径。
     if (isSafUriHandle(opts.fileHandle)) {
       await writeToSafHandle(opts.fileHandle, resolvedBlob);
-      return opts.fileHandle;
+      return { handle: opts.fileHandle, canceled: false };
     }
 
     if (opts.silent) {
       // 「保存」：首次让用户选位置，之后静默覆写同一文件
       const result = await saveFileSaf(resolvedBlob, fileName, mimeType);
       // 取消时把「取消」语义传出去，让上层不要弹「已保存」
-      return result.canceled ? null : (result as unknown as FileSystemHandle);
+      return result.canceled
+        ? { handle: null, canceled: true }
+        : { handle: result as unknown as FileSystemHandle, canceled: false };
     }
     // 「另存为 / 导出」：交给系统面板，用户自己挑位置
     await saveFileToDevice(resolvedBlob, fileName, mimeType);
-    return null;
+    return { handle: null, canceled: false };
   }
 
-  return _fileSave(
-    resolvedBlob,
-    {
-      fileName,
-      description: opts.description,
-      extensions: [`.${opts.extension}`],
-    },
-    opts.fileHandle as FileSystemFileHandle | null | undefined
-  ) as unknown as Promise<FileSystemHandle>;
+  // 浏览器
+  try {
+    const handle = (await _fileSave(
+      resolvedBlob,
+      {
+        fileName,
+        description: opts.description,
+        extensions: [`.${opts.extension}`],
+      },
+      opts.fileHandle as FileSystemFileHandle | null | undefined
+    )) as unknown as FileSystemHandle | null;
+    return { handle, canceled: false };
+  } catch (error) {
+    /*
+     * 用户取消时 File System Access API 抛 AbortError。
+     * 以前这个 rejection 直接冒到调用方：`.then()` 不执行，成了未捕获异常，
+     * 而且「取消」和「写失败」看起来一模一样。这里把它收成明确的取消语义。
+     * 其他错误（写失败）继续抛，让上层提示失败。
+     */
+    if (isAbortError(error)) {
+      return { handle: (opts.fileHandle as FileSystemHandle) ?? null, canceled: true };
+    }
+    throw error;
+  }
+};
+
+const isAbortError = (error: unknown) => {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const { name, message } = error as { name?: string; message?: string };
+  return name === 'AbortError' || /aborted a request/i.test(message ?? '');
 };
 
 export { nativeFileSystemSupported };

@@ -29,6 +29,7 @@ import { buildToolStateSyncPlugin } from './plugins/with-tool-state-sync';
 import { withMobileKeyboard } from './plugins/with-mobile-keyboard';
 import { buildMobileHideBuiltinAddPlugin } from './plugins/with-mobile-hide-builtin-add';
 import { buildMobileTouchDndPlugin } from './plugins/with-mobile-touch-dnd';
+import { buildEnterEditWithSpacePlugin } from './plugins/with-enter-edit-with-space';
 import { withFreehand } from './plugins/freehand/with-freehand';
 import { ThemeToolbar } from './components/toolbar/theme-toolbar';
 import { buildPencilPlugin } from './plugins/with-pencil';
@@ -226,6 +227,9 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     buildDrawnixHotkeyPlugin(updateAppState),
     withFreehand,
     buildPencilPlugin(updateAppState),
+    // 必须放在 withMind 之后：要在 plait 的 mind 快捷键把空格判成"虚拟键、
+    // 不处理"之后再补一条「空格进编辑且光标在末尾」（详见插件注释）
+    buildEnterEditWithSpacePlugin(),
     buildTextLinkPlugin(updateAppState),
     buildToolStateSyncPlugin(syncBoardPointerToToolState),
     // 必须放在 withMind 之后：要包装已经就位的 pointerUp 才能拦住内置 + 的点击

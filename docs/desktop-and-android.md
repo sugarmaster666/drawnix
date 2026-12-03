@@ -4,7 +4,7 @@
 
 | 目标 | 技术 | 产物 |
 | --- | --- | --- |
-| Windows / macOS / Linux | Electron | `dist/desktop/` 下的安装包与便携版 |
+| Windows / macOS / Linux | Electron | `dist/desktop/` 下的安装包（Windows 只产 NSIS 安装版） |
 | Android | Capacitor | `android/app/build/outputs/apk/release/` |
 
 ## 架构：平台适配层
@@ -45,15 +45,31 @@ Android WebView 不处理 `blob:` URL 的下载，`DownloadListener` 拿到的�
 # Web
 npm run build:web
 
-# Windows 桌面端（产物在 dist/desktop）
+# Windows 桌面端（产物在 dist/desktop，并自动收进 release/）
 npm run desktop:build -- win
 # 开发模式（连 vite dev server）
 npm run desktop:dev
 
 # Android
-npm run android:build      # 构建 web + 同步 + 出 APK
+npm run android:build      # 构建 web + 同步 + 出 APK（并自动收进 release/）
 npm run android:open       # 用 Android Studio 打开
 ```
+
+## 产物去哪儿了
+
+两个命令都会把最终产物**自动复制到仓库根的 `release/`**
+（已被 `.gitignore` 忽略，用来把桌面端和 APK 收在一处）：
+
+| 命令 | 完整产物 | 收进 `release/` 的 |
+| --- | --- | --- |
+| `npm run desktop:build -- win` | `dist/desktop/`（含 `win-unpacked/`、`.blockmap`） | 只拷 `*.exe`（排除 `__uninstaller`） |
+| `npm run android:build` | `android/app/build/outputs/apk/` | 所有 `*.apk` |
+
+**只拷本次真正产出的文件**（用构建开始时间做分界，见 `scripts/desktop.js`
+的 `publishToRelease`）。所以改了版本号重新打包，旧版本的 exe 不会被一起搬进去。
+
+> 以前这一步靠人工复制，出过「`release/` 里的 exe 还是上周的，
+> 但看起来一切正常」——发给别人装的是旧版。现在脚本兜住了。
 
 ## 环境要求
 
@@ -110,9 +126,9 @@ node scripts/startup-profile.js
 
 四个脚本都用 Playwright 驱动真实进程/浏览器，不是 mock。
 
-## 启动耗时：便携版 vs 安装版
+## 启动耗时：为什么不再产便携版
 
-**结论：用安装版。便携版慢是结构性的，不是 bug。**
+**结论：只用安装版。便携版有硬启动缺陷，已从打包目标中移除。**
 
 便携版（`*-portable.exe`）是 NSIS 自解压包，每次启动都要把 345 MB 的
 Electron 运行时解压到 `%TEMP%\<随机名>\` 再执行。实测：
@@ -124,8 +140,13 @@ Electron 运行时解压到 `%TEMP%\<随机名>\` 再执行。实测：
 | 便携版（自解压） | 约 6 s（其中解压本身 4.2 s） |
 
 解压耗时随磁盘和杀软实时扫描波动，机械硬盘或开了 Defender 实时防护会更慢。
-如果想保留"免安装"特性又要快，可以改用 zip 分发：让用户手动解压一次，
-之后直接跑 `Drawnix.exe`，代价是少了快捷方式。
+这是便携版**格式的固有代价，不是 bug**，改代码解决不了。
+
+`apps/desktop/electron-builder.json` 的 `win.target` 现在只有 `nsis`。
+**不要把 `portable` 加回去。**
+
+如果确实需要免安装分发：把 `dist/desktop/win-unpacked/` 打成 zip，
+用户手动解压一次，之后启动约 1.5 s。这是唯一不踩这个坑的免安装形式。
 
 ## 移动端适配要点
 

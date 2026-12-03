@@ -283,7 +283,7 @@ Nx workspace，但只用最基础的能力（无 remote cache、无 cloud）。
 | --- | --- |
 | `npm run start` | Vite dev server，:7200 |
 | `npm run build:web` | 构建到 `dist/apps/web` |
-| `npm run desktop:build -- win` | Windows 安装包 + 便携版 |
+| `npm run desktop:build -- win` | Windows 安装包（NSIS，产物自动收进 `release/`） |
 | `npm run android:build` | APK（自动跑 build:web + cap sync） |
 | `npm run test` | Vitest 单测 |
 | `npm run lint` | oxlint（很快） |
@@ -303,7 +303,11 @@ Nx workspace，但只用最基础的能力（无 remote cache、无 cloud）。
 | `desktop-export-smoke.js` | 画图 → 菜单导出 PNG | 检查 PNG magic number、文件大小 | 见下 |
 | `desktop-export-align-verify.js` | 导出图文字竖直对齐 | 光栅化数像素 bbox，比对软件内 vs 导出 PNG/SVG | :4401 静态服务 |
 | `desktop-save-name-verify.js` | 另存为/导出的默认文件名 | 检查主进程收到的 `defaultPath` | 见下 |
+| `desktop-save-feedback-verify.js` | **保存提示 + 记住上次保存目录** | 检查对话框 `defaultPath` 的目录、界面真实 toast | 见下 |
+| `desktop-space-edit-verify.js` | **空格进编辑且光标在末尾** | 读 DOM 选区 + 数据模型里的节点文字 | :4401 静态服务 |
+| `desktop-pen-cursor-verify.js` | **画笔模式光标可见** | 读 `getComputedStyle().cursor` 的计算值 | :4401 静态服务 |
 | `packaged-verify.js` | **打包后的 exe** 端到端 | 同上两套断言，跑在 `dist/desktop/win-unpacked` | 需先打包 |
+| `web-save-feedback-verify.js` | **浏览器保存提示 / 取消语义** | 注入可控的 `showSaveFilePicker`，跑成功与取消两条路 | :4401 静态服务 |
 | `mobile-verify.js` | 移动端布局 + 节点操作 | 检查 DOM 几何位置、节点数变化 | :4401 静态服务 |
 | `mobile-touch-dnd-verify.js` | **长按拖拽改层级 / 顺序** | CDP 真实触摸 + 读 plait 数据模型比对树结构 | :4401 静态服务 |
 | `mobile-keyboard-verify.js` | 移动端输入法唤起 | 检查调用时机间隔 | :4401 静态服务 |

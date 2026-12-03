@@ -141,6 +141,7 @@ const arTranslations: Translations = {
   'toast.savedToFile': 'تم الحفظ',
   'toast.savedToFileAndroid': 'تم الحفظ في الموقع الذي اخترته',
   'toast.savedAsFile': 'تم الحفظ كملف جديد',
+  'toast.saveFailed': 'فشل الحفظ، يرجى المحاولة مرة أخرى',
 
   // Link popup items
   'popupLink.delLink': 'حذف الرابط',

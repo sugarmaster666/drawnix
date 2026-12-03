@@ -140,6 +140,7 @@ const enTranslations: Translations = {
   'toast.savedToFile': 'Saved',
   'toast.savedToFileAndroid': 'Saved to the location you chose',
   'toast.savedAsFile': 'Saved as a new file',
+  'toast.saveFailed': 'Failed to save, please try again',
 
   // Link popup items
   'popupLink.delLink': 'Delete Link',

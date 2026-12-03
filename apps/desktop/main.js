@@ -27,6 +27,67 @@ const guessMimeType = (fileName) => {
   return MIME_BY_EXTENSION[ext] || 'application/octet-stream';
 };
 
+/**
+ * 记住上一次存放文件的文件夹。
+ *
+ * 用户反馈：每次「另存为 / 导出」都固定落在「文档」目录，
+ * 常用目录要重新翻一遍。这里把上次落盘的目录记在 userData 下的一个
+ * JSON 里（不写 localStorage：渲染进程在 file:// 下的存储随时可能被清）。
+ *
+ * 目录只是"默认值"：不存在（用户删了/换了台机器同步过来的配置）就退回文档目录。
+ */
+const SAVE_LOCATION_FILE_NAME = 'save-location.json';
+
+const getSaveLocationFile = () => path.join(app.getPath('userData'), SAVE_LOCATION_FILE_NAME);
+
+let saveLocationCache = null;
+
+const isDirectory = async (candidate) => {
+  if (!candidate) return false;
+  try {
+    const stats = await fs.stat(candidate);
+    return stats.isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+const readSaveLocation = async () => {
+  if (saveLocationCache) {
+    return saveLocationCache;
+  }
+  try {
+    const parsed = JSON.parse(await fs.readFile(getSaveLocationFile(), 'utf8'));
+    saveLocationCache =
+      parsed && typeof parsed.lastSaveDir === 'string' ? { lastSaveDir: parsed.lastSaveDir } : {};
+  } catch {
+    // 首次运行 / 文件损坏：从空状态开始，不需要报错
+    saveLocationCache = {};
+  }
+  return saveLocationCache;
+};
+
+const rememberSaveDir = async (dirPath) => {
+  if (!dirPath) return;
+  saveLocationCache = { ...(await readSaveLocation()), lastSaveDir: dirPath };
+  try {
+    await fs.mkdir(path.dirname(getSaveLocationFile()), { recursive: true });
+    await fs.writeFile(getSaveLocationFile(), JSON.stringify(saveLocationCache, null, 2));
+  } catch (error) {
+    // 记忆失败不影响本次保存，只是下次又要从默认目录开始
+    console.warn('[drawnix] 记录保存目录失败：', error && error.message);
+  }
+};
+
+/** 保存对话框的默认目录：上次用过的目录，不可用时退回系统文档目录 */
+const getDefaultSaveDirectory = async () => {
+  const { lastSaveDir } = await readSaveLocation();
+  if (await isDirectory(lastSaveDir)) {
+    return lastSaveDir;
+  }
+  return app.getPath('documents');
+};
+
 const isExternalUrl = (url) => {
   if (!/^https?:/i.test(url)) return false;
   if (isDev && url.startsWith(DEV_URL)) return false;
@@ -146,7 +207,8 @@ function registerIpcHandlers() {
         : undefined;
 
       const result = await dialog.showSaveDialog(mainWindow, {
-        defaultPath: path.join(app.getPath('documents'), fileName),
+        // 默认停在「上次存过文件的文件夹」，而不是写死的文档目录
+        defaultPath: path.join(await getDefaultSaveDirectory(), fileName),
         filters,
       });
 
@@ -159,6 +221,8 @@ function registerIpcHandlers() {
     const buffer = Buffer.from(options.data || '', 'base64');
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
     await fs.writeFile(targetPath, buffer);
+    // 落盘之后才记目录：写失败时不该把一个"看起来成功"的位置记下来
+    await rememberSaveDir(path.dirname(targetPath));
     return { canceled: false, filePath: targetPath };
   });
 

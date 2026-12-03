@@ -1,7 +1,12 @@
 import { ExportImageIcon, GithubIcon, OpenFileIcon, SaveFileIcon, TrashIcon } from '../../icons';
 import { useBoard, useListRender } from '@plait-board/react-board';
 import { BoardTransforms, PlaitBoard, PlaitElement, PlaitTheme, Viewport } from '@plait/core';
-import { loadFromJSON, saveAsJSON, saveJSON } from '../../../data/json';
+import { loadFromJSON } from '../../../data/json';
+import {
+  createPatchApplier,
+  saveAsWithFeedback,
+  saveWithFeedback,
+} from '../../../data/save-feedback';
 import MenuItem from '../../menu/menu-item';
 import MenuItemLink from '../../menu/menu-item-link';
 import { saveAsPng, saveAsSvg } from '../../../utils/image';
@@ -28,35 +33,21 @@ import { isCapacitor } from '../../../platform/env';
  *
  * 为什么不用 `Android/data/<包名>/files/`：那个目录用户访问不到，
  * 文件既不能剪切也不能删除，等于黑洞（用户已明确否掉这个方案）。
+ *
+ * 保存成功一定有 toast（用户反馈：以前按 Ctrl+S 完全没有提示，不知道存没存）。
+ * 逻辑收敛在 `data/save-feedback`，快捷键走同一条路径。
  */
 export const SaveToFile = () => {
   const board = useBoard();
-  const { appState, setAppState, showToast } = useDrawnix();
+  const { setAppState } = useDrawnix();
   const { t } = useI18n();
-  const isAndroid = isCapacitor();
+  const updateAppState = createPatchApplier(setAppState);
 
   return (
     <MenuItem
       data-testid="save-button"
       onSelect={() => {
-        const saving = appState.fileHandle
-          ? saveJSON(board, appState.fileHandle)
-          : saveJSON(board, null, undefined, isAndroid);
-        saving.then(({ fileHandle }) => {
-          // Android 上用户取消选择位置时 fileHandle 为 null，此时不该提示「已保存」
-          if (isAndroid && !fileHandle) {
-            return;
-          }
-          setAppState((currentAppState) => ({
-            ...currentAppState,
-            fileHandle,
-          }));
-          showToast({
-            type: 'success',
-            message: t('toast.savedToFile'),
-            description: isAndroid ? t('toast.savedToFileAndroid') : undefined,
-          });
-        });
+        void saveWithFeedback(board, updateAppState);
       }}
       icon={SaveFileIcon}
       aria-label={t('menu.saveFile')}
@@ -70,8 +61,9 @@ SaveToFile.displayName = 'SaveToFile';
 
 export const SaveAsFile = () => {
   const board = useBoard();
-  const { setAppState, showToast } = useDrawnix();
+  const { setAppState } = useDrawnix();
   const { t } = useI18n();
+  const updateAppState = createPatchApplier(setAppState);
   return (
     <MenuItem
       data-testid="save-as-button"
@@ -86,16 +78,7 @@ export const SaveAsFile = () => {
           }));
           return;
         }
-        saveAsJSON(board).then(({ fileHandle }) => {
-          setAppState((currentAppState) => ({
-            ...currentAppState,
-            fileHandle,
-          }));
-          showToast({
-            type: 'success',
-            message: t('toast.savedAsFile'),
-          });
-        });
+        void saveAsWithFeedback(board, updateAppState);
       }}
       icon={SaveFileIcon}
       aria-label={t('menu.saveAsFile')}

@@ -11,10 +11,7 @@
   "asar": true,
   "asarUnpack": [],
   "win": {
-    "target": [
-      { "target": "nsis", "arch": ["x64"] },
-      { "target": "portable", "arch": ["x64"] }
-    ],
+    "target": [{ "target": "nsis", "arch": ["x64"] }],
     "icon": "build/icon.png",
     "artifactName": "Drawnix-${version}-${os}-${arch}.${ext}"
   },
@@ -26,9 +23,6 @@
     "createStartMenuShortcut": true,
     "shortcutName": "Drawnix",
     "deleteAppDataOnUninstall": false
-  },
-  "portable": {
-    "artifactName": "Drawnix-${version}-portable.${ext}"
   },
   "mac": {
     "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],

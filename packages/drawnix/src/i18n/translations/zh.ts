@@ -142,6 +142,7 @@ const zhTranslations: Translations = {
   'toast.savedToFile': '已保存',
   'toast.savedToFileAndroid': '已保存到上次选定的位置',
   'toast.savedAsFile': '已另存为新文件',
+  'toast.saveFailed': '保存失败，请重试',
 
   // Link popup items
   'popupLink.delLink': '移除连结',

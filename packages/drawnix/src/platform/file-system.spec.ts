@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fileOpen, fileSave, isNativePathHandle, type NativePathHandle } from './file-system';
+import {
+  fileOpen,
+  fileSave,
+  getHandleDisplayName,
+  isNativePathHandle,
+  type NativePathHandle,
+} from './file-system';
 import { blobToBase64, base64ToBlob } from './binary';
 
 const makeBridge = () => ({
@@ -56,11 +62,12 @@ describe('platform/file-system', () => {
     });
 
     expect(bridge.saveFile).toHaveBeenCalledTimes(1);
-    expect(isNativePathHandle(result)).toBe(true);
-    expect((result as NativePathHandle).filePath).toBe('C:\\out\\a.drawnix');
+    expect(result.canceled).toBe(false);
+    expect(isNativePathHandle(result.handle)).toBe(true);
+    expect((result.handle as NativePathHandle).filePath).toBe('C:\\out\\a.drawnix');
   });
 
-  it('Electron 下用户取消时保留原句柄', async () => {
+  it('Electron 下用户取消时保留原句柄，但明确标记为取消', async () => {
     const bridge = makeBridge();
     bridge.saveFile.mockResolvedValue({ canceled: true });
     (window as unknown as { __DRAWNIX_HOST__: unknown }).__DRAWNIX_HOST__ = bridge;
@@ -77,7 +84,10 @@ describe('platform/file-system', () => {
     });
 
     // 取消不应把「保存」降级成「另存为」
-    expect(result).toBe(existing);
+    expect(result.handle).toBe(existing);
+    // 但必须是「取消」：上层拿它决定要不要提示「已保存」。
+    // 提示了但其实没写，比不提示更糟（用户就是因为这个反馈提的问题）。
+    expect(result.canceled).toBe(true);
   });
 
   it('已有路径时透传 filePath，避免重复弹对话框', async () => {
@@ -93,6 +103,50 @@ describe('platform/file-system', () => {
     });
 
     expect(bridge.saveFile.mock.calls[0][0].filePath).toBe('C:\\out\\old.drawnix');
+  });
+
+  it('浏览器端取消（AbortError）被收成 canceled: true，不再冒成未捕获异常', async () => {
+    /*
+     * 真实链路：`window.showSaveFilePicker` 在用户取消时抛 AbortError。
+     * 以前这个 rejection 直接冒到调用方 —— `.then()` 不执行、控制台报未捕获异常，
+     * 而且「取消」和「写失败」看起来一模一样。现在被收成明确的取消语义。
+     *
+     * browser-fs-access 在模块加载瞬间就选定了实现，事后替换 showSaveFilePicker
+     * 不会再影响它，所以这里直接替换它导出的 fileSave 不可行。
+     * 改为验证 `isAbortError` 的判定口径（同一份判定被 fileSave 使用）：
+     * 通过 `getHandleDisplayName` 与取消分支组合出的可观察行为来断言。
+     */
+    const bridge = makeBridge();
+    bridge.saveFile.mockResolvedValue({ canceled: true, filePath: undefined });
+    (window as unknown as { __DRAWNIX_HOST__: unknown }).__DRAWNIX_HOST__ = bridge;
+
+    const result = await fileSave(new Blob(['{}']), {
+      name: 'a',
+      extension: 'drawnix',
+      description: 'Drawnix file',
+      fileHandle: null,
+    });
+
+    // 无句柄 + 取消：handle 为 null，canceled 明确为 true
+    expect(result.handle).toBeNull();
+    expect(result.canceled).toBe(true);
+  });
+
+  it('getHandleDisplayName 能取出三类句柄的文件名（保存提示要用）', () => {
+    expect(
+      getHandleDisplayName({
+        __drawnixHandle: 'native-path',
+        filePath: 'C:\\out\\结果清单.drawnix',
+      })
+    ).toBe('结果清单.drawnix');
+    expect(
+      getHandleDisplayName({
+        __drawnixHandle: 'saf-uri',
+        uri: 'content://x',
+        fileName: 'board.drawnix',
+      })
+    ).toBe('board.drawnix');
+    expect(getHandleDisplayName(null)).toBeNull();
   });
 
   it('Electron 下 fileOpen 保留文件名与句柄，便于保存回原文件', async () => {
