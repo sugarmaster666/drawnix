@@ -14,6 +14,12 @@ android {
         versionCode 1
         versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        // 是否允许 chrome://inspect 调试 WebView。
+        // 默认关：正式包不该带调试端口。
+        // 需要抓真机日志时：`gradle assembleRelease -Pdrawenix.webviewDebug=true`
+        // 或运行期 `adb shell setprop debug.drawnix.webview 1`（见 MainActivity）
+        buildConfigField "boolean", "WEBVIEW_DEBUG", (project.findProperty("drawenix.webviewDebug") == "true").toString()
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -33,6 +39,12 @@ android {
                 keyPassword project.findProperty('drawnix.key.password') ?: 'drawnix123'
             }
         }
+    }
+
+    // AGP 8 默认不生成 BuildConfig，需要显式打开
+    // （MainActivity 用 BuildConfig.WEBVIEW_DEBUG 控制 chrome://inspect 开关）
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {

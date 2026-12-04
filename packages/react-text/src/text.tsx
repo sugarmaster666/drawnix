@@ -13,6 +13,7 @@ import { withHistory } from 'slate-history';
 import { withText } from './plugins/with-text';
 import { RenderElementPropsFor } from './custom-types';
 import { isSameTextContent, isStaleExternalText } from './text-sync';
+import { notifyImeTrace } from './ime-trace-bridge';
 
 import './styles/index.scss';
 import { LinkComponent, withInlineLink } from './plugins/with-link';
@@ -46,6 +47,8 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
   const composingRef = useRef(false);
 
   useEffect(() => {
+    // 诊断：把「外部 text 与编辑器内部内容」的实际比较结果记下来
+    notifyImeTrace(composingRef.current, 'sync-effect');
     if (composingRef.current) {
       return;
     }
@@ -119,12 +122,14 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
         readOnly={readonly === undefined ? true : readonly}
         onCompositionStart={(event) => {
           composingRef.current = true;
+          notifyImeTrace(true, 'compositionstart');
           if (onComposition) {
             onComposition(event as unknown as CompositionEvent);
           }
         }}
         onCompositionUpdate={(event) => {
           composingRef.current = true;
+          notifyImeTrace(true, 'compositionupdate');
           if (onComposition) {
             onComposition(event as unknown as CompositionEvent);
           }
@@ -138,6 +143,7 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
           // 同步放开会让那一次输入又被当成「外部变更」重建子树。
           queueMicrotask(() => {
             composingRef.current = false;
+            notifyImeTrace(false, 'compositionend');
           });
         }}
         onKeyDown={onKeyDown}

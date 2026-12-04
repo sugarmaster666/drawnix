@@ -318,6 +318,54 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
+### 决策：真机调试开关（WebView inspect + IME 追踪）
+
+中文输入「闪回」**在本机浏览器复现不出来**（CDP IME、16ms 采样、逐帧 MutationObserver 都试过），
+只能靠真机现场数据。为此加了两层开关，默认全关、零开销。
+
+**1. WebView 调试（`chrome://inspect`）**
+
+Capacitor 在 release 包里默认**关闭** WebView 调试，
+所以 `chrome://inspect` 只显示设备名、没有可 inspect 的页面。
+
+`MainActivity.shouldEnableWebViewDebugging()` 支持两种开启方式：
+
+```bash
+adb shell setprop debug.drawnix.webview 1     # 运行期，需重启 App
+gradle assembleRelease --project-prop drawenix.webviewDebug=true   # 构建期
+```
+
+用系统属性而不是永久打开：正式包不该带调试端口。
+（`BuildConfig` 需要 `buildFeatures { buildConfig true }`，AGP 8 默认不生成。）
+
+**2. IME 逐帧追踪（`platform/ime-trace.ts`）**
+
+控制台执行开关，然后复现、再取日志：
+
+```js
+window.__DRAWNIX_IME_TRACE__ = true
+// ...复现闪回...
+copy(window.__DRAWNIX_IME_LOG__())
+```
+
+每帧记录：模型 topic 文字、DOM 文字、节点矩形、foreignObject 尺寸与滚动位置、
+是否处于 composition。**「模型与 DOM 何时分叉、分叉时谁更短」就是定位闪回的关键。**
+
+`Text` 组件由 plait 内部通过 `board.renderText` 实例化，我们传不了 prop，
+所以用 `react-text/src/ime-trace-bridge.ts` 里 `globalThis` 上的一个槽位通信
+（下层包不能反向 import 宿主，否则循环依赖）。未注册处理器时是纯空操作。
+
+**已从用户录像（逐帧像素分析）确认的事实**，供后续排查参考：
+
+| 帧 | 节点框右边界 | 文字右边界 | 内容 |
+| --- | --- | --- | --- |
+| 1–2 | 560 | 534 | 完整长文本 |
+| 3–10 | **560（不变）** | **160** | **只剩末尾 4 字** |
+| 11+ | 667（变宽） | 641 | 恢复 |
+
+结论：闪回持续约 **267ms**；**节点框宽度不变、文字起点不动**（排除布局回流与滚动）；
+显示的是**末尾**而不是开头（排除「回退到旧快照」这个假设）。
+
 ### 决策：中文输入「闪回」的真因是「用旧快照覆盖编辑器」
 
 **这是同一问题被修了两次，第一次没修到根上。**

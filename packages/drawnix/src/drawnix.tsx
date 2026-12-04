@@ -45,6 +45,7 @@ import { MindNodeShortcuts } from './components/toolbar/mind-node-shortcuts';
 import { MobileKeyboardViewport } from './components/mobile-keyboard-viewport';
 import { initKeyboardInsetTracking } from './platform/keyboard-inset';
 import { initTextEditingTracking } from './platform/text-editing';
+import { installImeTraceDebugHooks } from './platform/ime-trace';
 import { useKeyboardOverlap } from './hooks/use-keyboard-inset';
 import { useTextEditing } from './hooks/use-text-editing';
 import { TTDDialog } from './components/ttd-dialog/ttd-dialog';
@@ -149,6 +150,8 @@ export const Drawnix: React.FC<DrawnixProps> = ({
   useEffect(() => {
     initKeyboardInsetTracking();
     initTextEditingTracking();
+    // 中文输入「闪回」只能真机复现，装个可远程取的追踪开关（零开销直到开启）
+    installImeTraceDebugHooks();
   }, []);
 
   if (board) {
