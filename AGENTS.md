@@ -68,6 +68,7 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
    node scripts/mobile-verify.js          # 移动端布局，16 项（视分支 15–17）
    node scripts/mobile-touch-dnd-verify.js # 移动端长按拖拽改层级，23 项
    node scripts/mobile-keyboard-verify.js # 移动端键盘唤起 6 项
+   node scripts/mobile-ime-flash-verify.js # 中文输入闪回 7 项
    node scripts/mobile-keyboard-layout-verify.js # 键盘遮挡避让 13 项
    node scripts/mobile-save-as-verify.js  # 另存为文件名 9 项
    node scripts/mobile-silent-save-verify.js # 保存静默 / 另存为导出 11 项
@@ -122,6 +123,11 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
 - 未验证：Android 真机的中文输入法表现（需人工确认）。
   键盘遮挡避让已在浏览器里用注入高度验证几何正确（`mobile-keyboard-layout-verify.js`），
   真机上"键盘真的弹出 + 画布跟手上移"仍需人工确认
+- 中文输入「闪回」修过两次。第一次（`041870b`）没修到根上——它只处理了合成期间和内容相同两种情况，
+  漏了「外部 text 比编辑器内部更旧」这个时序（plait 模型滞后约 220ms）。
+  第二次改为 `isStaleExternalText` 判定，单测 `ime-text-sync.spec.ts` 15 项守住，
+  去掉修复会让 3 条断言立刻变红。
+  ⚠️ 该 bug **只在本机浏览器复现不出**，真机是否彻底解决仍需人工确认
 
 ## 已知限制
 

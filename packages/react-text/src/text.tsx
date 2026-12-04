@@ -12,39 +12,12 @@ import React, { useCallback, useEffect, useRef, useState, CSSProperties } from '
 import { withHistory } from 'slate-history';
 import { withText } from './plugins/with-text';
 import { RenderElementPropsFor } from './custom-types';
+import { isSameTextContent, isStaleExternalText } from './text-sync';
 
 import './styles/index.scss';
 import { LinkComponent, withInlineLink } from './plugins/with-link';
 
 export type TextComponentProps = TextProps;
-
-/** 递归把 slate 段落拍平成可比较的纯文本 */
-const flattenText = (node: unknown): string => {
-  if (!node || typeof node !== 'object') {
-    return '';
-  }
-  const record = node as { text?: unknown; children?: unknown };
-  if (typeof record.text === 'string') {
-    return record.text;
-  }
-  if (Array.isArray(record.children)) {
-    return record.children.map(flattenText).join('');
-  }
-  return '';
-};
-
-/**
- * 判断两段 slate 内容是否「文字相同」。
- *
- * plait 每次尺寸变化都会重建 topic 对象，引用必然不同，
- * 但文字没变时不该把整棵 Slate 子树推倒重建——那正是中文输入闪回的来源。
- */
-const isSameTextContent = (a: unknown, b: unknown) => {
-  if (a === b) {
-    return true;
-  }
-  return flattenText(a) === flattenText(b) && flattenText(a) !== '';
-};
 
 export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) => {
   const { text, readonly, onChange, onComposition, afterInit } = props;
@@ -79,10 +52,27 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
     if (text === editor.children[0]) {
       return;
     }
-    // 内容确实变了但语义相同（仅引用不同）时不必重建整棵子树
+
+    /*
+     * ⚠️ 这里是闪回真正的来源，不要换成「内容不同就同步」。
+     *
+     * IME 上屏后 DOM 立刻变成新文字，但 plait 模型里的 `topic` 要晚 ~220ms 才跟上
+     * （实测：17ms 时 model="AB" / dom="AB中"，239ms 才一致）。
+     * 也就是说这个 `text` prop 在某段时间里是**比编辑器内部更旧**的。
+     *
+     * 若此时把 `editor.children` 换成 `text`，等于把用户刚打的字回退掉——
+     * 用户看到的就是「整段文字消失，只剩刚上屏的那个字」。
+     *
+     * 正确做法：只在「外部内容比内部更新」时才同步；比内部旧就忽略，
+     * 等模型追上来（下一帧的 effect 会拿到新值）。
+     */
     if (isSameTextContent(text, editor.children[0])) {
       return;
     }
+    if (isStaleExternalText(text, editor.children[0])) {
+      return;
+    }
+
     editor.children = [text];
     editor.onChange();
   }, [text, editor]);

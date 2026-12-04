@@ -318,6 +318,52 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
+### 决策：中文输入「闪回」的真因是「用旧快照覆盖编辑器」
+
+**这是同一问题被修了两次，第一次没修到根上。**
+
+第一版（提交 `041870b`）只做了两件事：合成期间跳过外部同步 + 文字相同时不重建。
+那能挡住一部分情况，但**没处理「外部 text 比编辑器内部更旧」这个核心时序**，
+所以在真机上打字仍会闪回。
+
+**真正的机制**（探针实测，`scripts/mobile-ime-*-` 系列脚本可复现）：
+
+```
+ 17ms  model="AB"    dom="AB中"    ← plait 模型落后
+239ms  model="AB中"  dom="AB中"    ← 约 220ms 才追上
+```
+
+IME 上屏时浏览器立刻把新字写进 contenteditable（DOM 是新的），
+但 plait 要经过 `onChange → setTopic → 重新布局 → updateText`
+才把新的 `text` prop 传回来。这 220ms 里，外部 `text` 是**旧快照**。
+
+若此时拿它同步，`editor.children = [text]` 就把用户刚打的字抹掉——
+用户看到「整段文字消失，只剩刚上屏的那个字」，约 0.3 秒后才恢复。
+
+**为什么只在单行触发**：多行时 plait 走另一条更新路径（尺寸先变、模型追得更快），
+那个时间窗几乎不存在。所以**只用多行节点测试等于没测**。
+
+**修法**（`packages/react-text/src/text-sync.ts`）：
+
+```ts
+isStaleExternalText(external, internal)
+  // 内部以外部为前缀且更长 → 外部是旧快照，忽略
+  return internalText.length > externalText.length
+      && internalText.startsWith(externalText)
+```
+
+只在「外部确实更新」时才同步。
+
+**为什么把判定抽成独立文件**：`text.tsx` 会连带 import `slate-react` 与
+`@plait/text-plugins`，单测环境跑不起来。这些判定是「闪回是否复现」的核心，
+必须能独立验证 —— 见 `packages/react-text/src/ime-text-sync.spec.ts`（15 项）。
+
+**验证方式**（重要）：浏览器里**复现不出**这个闪回（CDP IME、16ms 采样都试过），
+所以不能靠「跑一遍没问题」来证明。改为：
+1. 单测直接断言判定逻辑（去掉修复会让 3 条断言立刻变红 —— 已反向验证）
+2. `scripts/mobile-ime-flash-verify.js` 断言「DOM 文字不得变短」，
+   并记录模型滞后窗口（只报告，不判失败 —— 那是 plait 固有行为）
+
 ### 决策：Android「打开文件后保存」必须写回原文件
 
 **用户报的问题**：打开一个 `.drawnix` 文件，再点「保存到本文件」还会弹框，
