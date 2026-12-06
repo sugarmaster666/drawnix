@@ -123,11 +123,15 @@ npm run build:web              # 构建 web 产物 -> dist/apps/web
 - 未验证：Android 真机的中文输入法表现（需人工确认）。
   键盘遮挡避让已在浏览器里用注入高度验证几何正确（`mobile-keyboard-layout-verify.js`），
   真机上"键盘真的弹出 + 画布跟手上移"仍需人工确认
-- 中文输入「闪回」修过两次。第一次（`041870b`）没修到根上——它只处理了合成期间和内容相同两种情况，
-  漏了「外部 text 比编辑器内部更旧」这个时序（plait 模型滞后约 220ms）。
-  第二次改为 `isStaleExternalText` 判定，单测 `ime-text-sync.spec.ts` 15 项守住，
-  去掉修复会让 3 条断言立刻变红。
-  ⚠️ 该 bug **只在本机浏览器复现不出**，真机是否彻底解决仍需人工确认
+- 中文输入「闪回」修过三次，第三次才修对（详见 `docs/DECISIONS.md`）。
+  真因：`foreignObject` 尺寸在编辑期间从不更新（plait 只在退出编辑时算一次），
+  文字换行后被 `overflow-y: auto` 裁掉。
+  修法在 `packages/react-text/src/text.tsx` 的 `syncForeignObjectSize()`，
+  用 Range + 行聚类量真实行数并补发尺寸给 plait。
+  ⚠️ 该 bug **本机浏览器复现不出**，必须靠真机数据排查：
+  用 `scripts/android-webview-cdp.js` 经 adb 转发 WebView DevTools socket
+  直接执行 JS（DevTools 界面白屏，但底层协议是通的）。
+  三个走过但无效的方向也记在 DECISIONS 里，别再试。
 
 ## 已知限制
 

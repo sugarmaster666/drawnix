@@ -64,3 +64,53 @@ export const isStaleExternalText = (external: unknown, internal: unknown): boole
   }
   return internalText.length > externalText.length && internalText.startsWith(externalText);
 };
+
+/**
+ * 从 `Range.getClientRects()` 的结果算出文字实际占几行。
+ *
+ * ## 为什么需要聚类
+ *
+ * Slate 会把同一行的文字拆成多个 span，于是 `getClientRects()` 对**同一行**
+ * 返回多个 rect，它们的 `top` 只差 1~2px（亚像素/基线差异）。
+ * 直接数 rect 个数会把一行算成多行，直接取 `min(top)`/`max(bottom)`
+ * 又会被这点差异影响。所以要按 top 聚成行。
+ *
+ * ## ⚠️ 坐标系必须统一（缩放画布时最容易踩的坑）
+ *
+ * - `getClientRects()` 返回**屏幕坐标**，随画布缩放变化
+ * - `lineHeight` 是**用户单位**（固定 20px），不随缩放变化
+ *
+ * 若直接拿 `lineHeight * 0.5` 当阈值去比屏幕坐标的 top：
+ * 缩小画布时真实行间距在屏幕上变小（缩到 50% 只剩 10px），
+ * 两行就被误判成同一行 → 行数低估 → 容器太矮 → 文字被裁（闪回复现）。
+ * 放大画布时行间距变大、阈值够用，于是表现为「放大不闪、缩小又闪」。
+ *
+ * @param rects   `Range.getClientRects()` 的结果（屏幕坐标）
+ * @param lineHeight  行高，用户单位
+ * @param scale   画布缩放比（屏幕像素 / 用户单位）
+ */
+export const countTextLines = (
+  rects: ArrayLike<{ top: number; width: number; height: number }>,
+  lineHeight: number,
+  scale: number
+): number => {
+  if (!rects || !rects.length) {
+    return 0;
+  }
+  const safeLineHeight = lineHeight > 0 ? lineHeight : 20;
+  const safeScale = scale > 0 ? scale : 1;
+  // 阈值换算到屏幕坐标；下限 2px 防止极小缩放时判定抖动
+  const sameLineThreshold = Math.max(2, safeLineHeight * safeScale * 0.5);
+
+  const lineTops: number[] = [];
+  for (let i = 0; i < rects.length; i++) {
+    const rect = rects[i];
+    if (!rect.width && !rect.height) {
+      continue;
+    }
+    if (!lineTops.find((t) => Math.abs(t - rect.top) < sameLineThreshold)) {
+      lineTops.push(rect.top);
+    }
+  }
+  return lineTops.length;
+};

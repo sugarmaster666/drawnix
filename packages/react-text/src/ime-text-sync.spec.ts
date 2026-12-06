@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flattenText, isSameTextContent, isStaleExternalText } from './text-sync';
+import { countTextLines, flattenText, isSameTextContent, isStaleExternalText } from './text-sync';
 
 /**
  * 中文输入「闪回」的判定逻辑测试。
@@ -99,5 +99,86 @@ describe('isStaleExternalText', () => {
     expect(isStaleExternalText(para('AB中'), para('AB中华'))).toBe(true);
     // 追上之后就不该再判定为过旧
     expect(isStaleExternalText(para('AB中华'), para('AB中华'))).toBe(false);
+  });
+});
+
+/**
+ * `countTextLines` —— 行数聚类。
+ *
+ * 这组测试守的是「缩放画布后闪回复现」这个 bug：
+ * `getClientRects()` 是屏幕坐标、`lineHeight` 是用户单位，
+ * 不按缩放比换算阈值，缩小时两行会被误判成一行。
+ */
+describe('countTextLines', () => {
+  /** 造一个 rect；top 是屏幕坐标 */
+  const rect = (top: number, width = 100, height = 19) => ({ top, width, height });
+
+  it('空输入返回 0', () => {
+    expect(countTextLines([], 20, 1)).toBe(0);
+  });
+
+  it('单行被拆成多个 span（top 差 2px）算 1 行', () => {
+    expect(countTextLines([rect(100), rect(102)], 20, 1)).toBe(1);
+  });
+
+  it('两行（top 差 20px）算 2 行', () => {
+    expect(countTextLines([rect(100), rect(102), rect(120)], 20, 1)).toBe(2);
+  });
+
+  it('三行算 3 行', () => {
+    expect(countTextLines([rect(100), rect(120), rect(140)], 20, 1)).toBe(3);
+  });
+
+  it('忽略零尺寸的 rect', () => {
+    expect(countTextLines([rect(100, 0, 0), rect(120)], 20, 1)).toBe(1);
+  });
+
+  /**
+   * 核心回归用例：缩放后行间距按比例缩小，必须仍能正确分行。
+   *
+   * 缩到 50%：两行在屏幕上的 top 差是 10px。
+   * 若阈值仍用 lineHeight*0.5 = 10（用户单位），`10 < 10` 不成立但边界很脆，
+   * 稍小一点的缩放就会判成同一行 → 低估成 1 行。
+   * 按缩放换算后阈值是 20*0.5*0.5 = 5，10 > 5，稳定分成 2 行。
+   */
+  it('缩小到 50% 时，两行仍被识别为 2 行（不误判成 1 行）', () => {
+    expect(countTextLines([rect(100), rect(110)], 20, 0.5)).toBe(2);
+  });
+
+  it('缩小到 40% 时，两行仍被识别为 2 行', () => {
+    // 40% 时行间距只剩 8px，旧逻辑阈值 10 会误判成 1 行
+    expect(countTextLines([rect(100), rect(108)], 20, 0.4)).toBe(2);
+  });
+
+  it('缩小到 30% 时，两行仍被识别为 2 行', () => {
+    expect(countTextLines([rect(100), rect(106)], 20, 0.3)).toBe(2);
+  });
+
+  it('缩小到 25% 时，两行仍被识别为 2 行', () => {
+    // 缩到 25%，行间距只剩 5px
+    expect(countTextLines([rect(100), rect(105)], 20, 0.25)).toBe(2);
+  });
+
+  it('放大到 200% 时，同一行的微小差异仍算 1 行', () => {
+    // 放大后同一行被拆段的 top 差也会放大到 4px，阈值是 20*2*0.5 = 20，仍算一行
+    expect(countTextLines([rect(100), rect(104)], 20, 2)).toBe(1);
+  });
+
+  it('放大到 200% 时，两行（top 差 40px）算 2 行', () => {
+    expect(countTextLines([rect(100), rect(140)], 20, 2)).toBe(2);
+  });
+
+  it('缩放比异常（0 或负数）按 1 处理，不崩', () => {
+    expect(countTextLines([rect(100), rect(120)], 20, 0)).toBe(2);
+    expect(countTextLines([rect(100), rect(120)], 20, -1)).toBe(2);
+  });
+
+  it('lineHeight 异常时退回默认 20，不崩', () => {
+    expect(countTextLines([rect(100), rect(120)], 0, 1)).toBe(2);
+  });
+
+  it('阈值有 2px 下限：极小缩放也不会把同一行的差异当成两行', () => {
+    // scale 极小，lineHeight*scale*0.5 会趋近 0，靠下限 2px 兜住
+    expect(countTextLines([rect(100), rect(101)], 20, 0.01)).toBe(1);
   });
 });

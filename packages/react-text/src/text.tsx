@@ -1,4 +1,4 @@
-import { createEditor, type Descendant, Range, Transforms } from 'slate';
+import { createEditor, type Descendant, type Editor, Range, Transforms } from 'slate';
 import { isKeyHotkey } from 'is-hotkey';
 import { Editable, RenderElementProps, RenderLeafProps, Slate, withReact } from 'slate-react';
 import {
@@ -12,13 +12,208 @@ import React, { useCallback, useEffect, useRef, useState, CSSProperties } from '
 import { withHistory } from 'slate-history';
 import { withText } from './plugins/with-text';
 import { RenderElementPropsFor } from './custom-types';
-import { isSameTextContent, isStaleExternalText } from './text-sync';
+import { flattenText, isSameTextContent, isStaleExternalText, countTextLines } from './text-sync';
 import { notifyImeTrace } from './ime-trace-bridge';
+
+/**
+ * 通知宿主「这段文字变了，并且把最新内容与尺寸一起给它」。
+ *
+ * ## 为什么要连尺寸一起给
+ *
+ * plait 更新节点框宽度的唯一路径是：
+ *
+ * ```
+ * Text 的 onChange(data) → getSize() → mind 的 onChange
+ *   → MindTransforms.setTopic(board, element, data.newText)  → 重算布局
+ * ```
+ *
+ * 也就是说**必须把 `newText` 传出去**，`setTopic` 才会创建新元素对象、
+ * 让 `ELEMENT_TO_SIZE_MAP` 的缓存失效、进而重排。
+ *
+ * 而 Slate 只有在自身内容变更时才调 `onChange`；如果只是容器尺寸变了
+ * （我们撑开 foreignObject），plait 收不到通知，节点框就停在旧宽度，
+ * 要等它下一次自己重排才跟上 —— 真机实测滞后 **235ms**。
+ *
+ * 所以在撑开容器后，这里补发一次 `onChange`，把当前文字与实测尺寸一起交上去。
+ */
+const notifyContentResized = (
+  host: HTMLElement | null,
+  editor: Editor,
+  onChange?: TextProps['onChange']
+) => {
+  if (!host || !onChange) {
+    return;
+  }
+  const foreignObject = host.closest('foreignObject');
+  if (!foreignObject) {
+    return;
+  }
+  const width = Number(foreignObject.getAttribute('width') ?? '0');
+  const height = Number(foreignObject.getAttribute('height') ?? '0');
+  if (!width || !height) {
+    return;
+  }
+  onChange({
+    newText: editor.children[0] as ParagraphElement,
+    // 补发时没有真实的 Slate operations；
+    // plait 只用它判断「是不是纯选区变化」，给一个非选区操作即可
+    operations: [{ type: 'set_node', path: [0], properties: {}, newProperties: {} }],
+    width,
+    height,
+  } as Parameters<NonNullable<TextProps['onChange']>>[0]);
+};
 
 import './styles/index.scss';
 import { LinkComponent, withInlineLink } from './plugins/with-link';
 
 export type TextComponentProps = TextProps;
+
+/**
+ * 编辑期间让承载文字的 `<foreignObject>` 跟得上内容尺寸。
+ *
+ * ## 为什么必须自己修
+ *
+ * plait 的 `TextManage.updateRectangle()` —— 也就是唯一会把 foreignObject
+ * 尺寸写对的地方 —— **只在退出编辑时调用一次**（见 `edit()` 里的 exitCallback）。
+ * 编辑过程中它不更新，所以容器尺寸一直是**刚进入编辑那一刻**的值。
+ *
+ * 真机实测（Pixel 7 / Android 15）：
+ *
+ * ```
+ *  节点框 <g>       309 x 92     ← 三行的高度
+ *  foreignObject    195 x 19     ← 只有单行，且从未变化
+ *  文字实际需要的    195 x 约50
+ * ```
+ *
+ * 溢出部分被裁掉，用户看到的就是「上屏瞬间只剩最后一小段字」。
+ *
+ * ## 为什么不能用 scrollHeight 量
+ *
+ * contenteditable 的高度被内联样式定死（实测 `computedHeight: 20px`），
+ * 于是 `scrollHeight` 也跟着恒等于 20 —— **量不出真实需求高度**。
+ * 必须用 Range 把文本节点自身占的矩形加起来。
+ */
+const syncForeignObjectSize = (
+  host: HTMLElement | null,
+  editor: Editor,
+  onChange: TextProps['onChange'] | undefined,
+  lastNotifiedRef: { current: string }
+) => {
+  if (!host) {
+    return;
+  }
+  const foreignObject = host.closest('foreignObject');
+  if (!foreignObject) {
+    return;
+  }
+
+  /*
+   * ⚠️ 不要动宽度。
+   *
+   * 曾经试过把宽度撑到「不折行的自然宽度」（canvas.measureText），
+   * 结果是长文本**永远不折行**，直接穿出节点框（真机截图可见）。
+   *
+   * 宽度必须留给 plait 管：它按 `getTopicMaxDynamicWidth()` 限制最大宽度，
+   * 超出就折行。我们只负责两件事：
+   *   1. 高度跟着行数走，别把文字裁掉
+   *   2. 把实测尺寸补发给 plait，让它重排节点框
+   */
+  const style = window.getComputedStyle(host);
+
+  /*
+   * 量行数。
+   *
+   * `getClientRects()` 的坑：Slate 会把同一行的文字拆成多个 span，
+   * 同一行返回多个 rect，top 只差 1~2px。直接拿 min(top)/max(bottom)
+   * 会因为这点差异低估行数，所以按 top 聚成行（相差小于半行高视为同一行）。
+   *
+   * ⚠️ **坐标系必须统一**（缩放画布时最容易踩）：
+   *   - `getClientRects()` 返回**屏幕坐标**，随画布缩放变化
+   *   - `style.lineHeight` 是**用户单位**（固定 20px），不随缩放变化
+   *
+   * 若直接拿 `lineHeight * 0.5` 当阈值去比屏幕坐标的 top：
+   * 缩小画布时真实行间距在屏幕上变小（50% 时只剩 10px），
+   * 于是两行被误判成同一行 → 行数低估 → 容器太矮 → 文字又被裁掉（闪回复现）。
+   * 放大画布时行间距变大，阈值够用，所以「放大就不闪、缩小又闪」。
+   *
+   * 用 foreignObject 的「渲染高度 / height 属性」求出缩放比，把阈值换算到屏幕坐标。
+   */
+  let neededHeight = 0;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(host);
+    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
+    if (rects.length) {
+      const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5 || 20;
+
+      /*
+       * 画布缩放比：foreignObject 的 height 属性是用户单位，
+       * 它的渲染高度是屏幕像素，两者之比就是当前缩放。
+       * 拿不到（未渲染完）时按 1 处理。
+       */
+      const declaredHeight = Number(foreignObject.getAttribute('height') ?? '0');
+      const renderedHeight = foreignObject.getBoundingClientRect().height;
+      const scale = declaredHeight > 0 && renderedHeight > 0 ? renderedHeight / declaredHeight : 1;
+
+      // 聚类逻辑抽到 text-sync 里，便于单测覆盖各种缩放比
+      const lineCount = countTextLines(rects, lineHeight, scale);
+      // 高度用用户单位算（height 属性也是用户单位），所以乘未缩放的 lineHeight
+      neededHeight = Math.ceil(lineCount * lineHeight);
+    }
+  } catch {
+    // 量不到就放弃这一帧，下一帧 onChange 还会再来一次
+  }
+
+  if (!neededHeight) {
+    return;
+  }
+
+  const currentHeight = Number(foreignObject.getAttribute('height') ?? '0');
+  const neededWidth = Number(foreignObject.getAttribute('width') ?? '0');
+
+  /*
+   * 宽度回落保护。
+   *
+   * 上一版把宽度撑到「自然宽度」，长文本因此永不折行、直接穿出节点框。
+   * 这里加一道保险：若当前宽度超过 plait 的上限，收回到上限，
+   * 让文字重新折行（上限 = fontSize × TOPIC_DEFAULT_MAX_WORD_COUNT）。
+   *
+   * 只回落、不主动加宽：正常宽度由 plait 自己算，我们不抢。
+   */
+  const maxAllowedWidth = (parseFloat(style.fontSize) || 14) * 34;
+  if (neededWidth > maxAllowedWidth + 1) {
+    foreignObject.setAttribute('width', String(Math.ceil(maxAllowedWidth)));
+  }
+
+  // 容差 1px：避免因亚像素取整来回改属性。
+  // 只增不减：文字变少时不动（退出编辑时 plait 自己会算准），否则高度会来回抖。
+  if (neededHeight > currentHeight + 1) {
+    foreignObject.setAttribute('height', String(neededHeight));
+  }
+
+  /*
+   * 尺寸变了就把新内容与实测尺寸补发给 plait，让它重排节点框。
+   *
+   * ⚠️ 两条必须同时满足：
+   *
+   * 1. **不能同步调用**：plait 收到后会立即重算布局，
+   *    同步调用等于把重排塞进当前这一帧，挡住文字绘制，
+   *    用户就看到「字打完要等一下才显示」。
+   *
+   * 2. **不能用 requestAnimationFrame**：那会晚一整帧以上，
+   *    实测节点框宽度滞后 264ms，边框明显跟不上文字。
+   *
+   * 用 `queueMicrotask`：当前任务结束、浏览器绘制前执行，两头兼顾。
+   *
+   * 防回环用**尺寸签名**（文字 + 宽 + 高）：plait 重排后尺寸稳定，
+   * 签名不再变，自然停止；只比文字会让宽度变化时不再补发，边框就不同步了。
+   */
+  const textSignature = `${flattenText(editor.children[0])}|${neededWidth}|${neededHeight}`;
+  if (lastNotifiedRef.current !== textSignature) {
+    lastNotifiedRef.current = textSignature;
+    queueMicrotask(() => notifyContentResized(host, editor, onChange));
+  }
+};
 
 export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) => {
   const { text, readonly, onChange, onComposition, afterInit } = props;
@@ -45,6 +240,21 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
    * 用 ref 而不是 state：合成标记只在事件里读写，不需要触发重渲染。
    */
   const composingRef = useRef(false);
+
+  /** 当前 contenteditable 节点，给高度同步用 */
+  const editableRef = useRef<HTMLDivElement | null>(null);
+  /** 盯内容高度变化的 observer，卸载时断开 */
+  const editableObserverRef = useRef<ResizeObserver | null>(null);
+  /** 上次补发给 plait 的文字内容，用来防止补发回环（见 syncForeignObjectSize） */
+  const lastNotifiedRef = useRef<string>('');
+
+  useEffect(
+    () => () => {
+      editableObserverRef.current?.disconnect();
+      editableObserverRef.current = null;
+    },
+    []
+  );
 
   useEffect(() => {
     // 诊断：把「外部 text 与编辑器内部内容」的实际比较结果记下来
@@ -109,6 +319,10 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
       editor={editor}
       initialValue={initialValue}
       onChange={(_value: Descendant[]) => {
+        // 每次内容变化都立刻对齐容器尺寸。
+        // 只靠 ResizeObserver 不够：文字变多时内容盒高度可能先不变
+        // （还在同一行内），observer 不触发，用户就会看到「字先折到第二行」。
+        syncForeignObjectSize(editableRef.current, editor, onChange, lastNotifiedRef);
         onChange?.({
           newText: editor.children[0] as ParagraphElement,
           operations: editor.operations,
@@ -116,6 +330,23 @@ export const Text: React.FC<TextComponentProps> = (props: TextComponentProps) =>
       }}
     >
       <Editable
+        ref={(node: HTMLDivElement | null) => {
+          editableRef.current = node;
+          syncForeignObjectSize(node, editor, onChange, lastNotifiedRef);
+          // 编辑期间持续盯住内容高度：plait 只在退出编辑时更新 foreignObject，
+          // 不自己修的话文字一换行就会被裁（详见 syncForeignObjectHeight 注释）
+          if (editableObserverRef.current) {
+            editableObserverRef.current.disconnect();
+            editableObserverRef.current = null;
+          }
+          if (node && typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(() =>
+              syncForeignObjectSize(node, editor, onChange, lastNotifiedRef)
+            );
+            observer.observe(node);
+            editableObserverRef.current = observer;
+          }
+        }}
         className="slate-editable-container plait-text-container"
         renderElement={(props) => <Element {...props} />}
         renderLeaf={renderLeaf}

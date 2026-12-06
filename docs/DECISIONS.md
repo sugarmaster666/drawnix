@@ -318,6 +318,88 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
+### 决策：中文输入「闪回」的最终修法（第三次才修对）
+
+**前两次都没修到根上，这里记录完整的排查过程，避免重走。**
+
+#### 现象（用户描述）
+
+打字上屏那一瞬间，节点里其它文字全部消失，只剩刚打的那个字，约 0.3 秒后恢复。
+**只在单行文字节点触发**，两行以上不会。
+
+#### 定位过程（关键：靠真机数据，不靠猜）
+
+本机浏览器**复现不出来**（CDP IME、16ms 采样、MutationObserver 都试过）。
+最终通过 **adb 转发 WebView DevTools socket + CDP `Runtime.evaluate`**
+直接在真机上执行 JS、逐帧采样，才拿到真相。
+（DevTools 界面白屏，但底层 WebSocket 是通的，绕开界面反而更稳。）
+
+#### 三个错误方向（都试过，都无效）
+
+| 方向 | 为什么错 |
+| --- | --- |
+| 只在合成期间跳过外部同步 | 漏了「外部 text 比编辑器内部更旧」的时序 |
+| `isStaleExternalText` 判定旧快照 | 视频证据显示闪回时出现的是**文字末尾**而非开头，不是回退 |
+| 清 `clearElementSizeCache` + `board.onChange()` | 真机实测节点宽毫无变化（231→231），mind 的布局不走这条 |
+
+#### 真因：`foreignObject` 的尺寸在编辑期间从不更新
+
+plait 的 `TextManage.updateRectangle()` —— **唯一**会把 foreignObject 尺寸写对的地方
+—— 只在**退出编辑时**调用一次（`edit()` 的 exitCallback 里）。
+
+真机实测（Pixel 7 / Android 15）：
+
+```
+节点框 <g>        309 x 92      ← 三行的高度
+foreignObject     195 x 20      ← 只有单行，且从未变化（300 帧采样恒定）
+contenteditable   高度被内联样式定死 20px
+```
+
+于是文字换行后被 `overflow-y: auto` 裁掉，只看见最后一小段。
+
+#### 最终修法（`packages/react-text/src/text.tsx`）
+
+`syncForeignObjectSize()`：编辑期间用 **Range + 行聚类**量出真实行数，
+把 foreignObject 的高度撑到够，并把尺寸补发给 plait 让它重排节点框。
+
+三个必须注意的点：
+
+1. **不能用 `scrollHeight`**：contenteditable 高度被定死，scrollHeight 恒等于 20
+2. **行数要聚类**：Slate 把同一行拆成多个 span，`getClientRects()` 返回多个 rect，
+   top 只差 1~2px。用「相差小于半行高视为同一行」聚类，否则会低估行数
+3. **不要动宽度**：曾经把宽度撑到「不折行的自然宽度」，导致长文本永不折行、
+   直接穿出节点框。宽度必须留给 plait 按 `fontSize × 34` 限制。
+
+补发 `onChange` 的时机：用 `queueMicrotask`（当前任务后、绘制前）。
+同步调用会挡住文字绘制（体感延迟）；`requestAnimationFrame` 又晚一帧以上
+（实测节点框滞后 264ms）。防回环用「文字 + 宽 + 高」签名，只比文字会导致宽度变化时不再补发。
+
+#### 遗留
+
+文字显示仍有极轻微延迟（用户表示可接受）。节点框与文字已基本同步。
+
+#### 补充：缩放画布会让闪回复现（已修）
+
+修好之后用户发现一个规律：**放大到一定比例不闪，缩小到一定比例又闪**。
+
+原因是我把**两个坐标系混用了**：
+
+| 来源 | 坐标类型 | 是否随缩放变化 |
+| --- | --- | --- |
+| `Range.getClientRects().top` | 屏幕坐标 | 是 |
+| `getComputedStyle().lineHeight` | 用户单位（固定 20px） | 否 |
+
+聚类阈值原本是 `lineHeight * 0.5 = 10`（用户单位），却拿去比屏幕坐标的 top：
+
+- 缩到 50% 时两行的屏幕 top 差只剩 10px，`10 < 10` 边界很脆
+- 缩到 40% 时只剩 8px，**两行被判成同一行** → 行数低估 → 容器太矮 → 文字被裁
+- 放大时行间距变大，阈值够用，所以「放大不闪」
+
+修法：用 `foreignObject` 的「渲染高度 / height 属性」求出缩放比，
+把阈值换算到屏幕坐标（`lineHeight × scale × 0.5`），聚类逻辑抽成
+`text-sync.ts` 的 `countTextLines()`，用单测覆盖 25% / 30% / 40% / 50% / 100% / 200% 各档。
+去掉缩放换算会让 3 条断言立刻变红（已反向验证）。
+
 ### 决策：真机调试开关（WebView inspect + IME 追踪）
 
 中文输入「闪回」**在本机浏览器复现不出来**（CDP IME、16ms 采样、逐帧 MutationObserver 都试过），

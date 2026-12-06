@@ -67,3 +67,9 @@ analysis/
 ._fmtchk/
 .fmt/
 .fmtcheck-tmp/
+
+# 真机 CDP 调试的临时依赖（scripts/android-webview-cdp.js 用）
+tmp-cdp/
+
+# 提交信息临时文件
+.msg.txt
