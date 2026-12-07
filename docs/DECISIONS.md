@@ -318,25 +318,30 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
-### 决策：Android 存文件的 MIME 必须用 octet-stream
+### 决策：Android 存文件的 MIME 必须用「系统不认识的」类型
 
-**现象**：保存后的文件名后缀变成 `drawnix+json`（或 `.drawnix.json`）。
+**现象**：保存后文件名后缀不对，换了 MIME 只是换一种错法：
 
-**根因**：`MIME_TYPES.drawnix = 'application/vnd.drawnix+json'`，
-这个字符串作为 Blob 的 type 是对的，但**不能传给 SAF 的 `intent.setType()`**。
-Android 的 `ACTION_CREATE_DOCUMENT` 会按 MIME **推导扩展名**，
-`+json` 后缀被识别成 JSON，于是把 `EXTRA_TITLE` 里给的名字改掉了。
+| 传给 SAF 的 MIME | 存出来的后缀 |
+| --- | --- |
+| `application/vnd.drawnix+json` | `.drawnix.json`（个别 ROM 显示 `drawnix+json`） |
+| `application/octet-stream` | **`.bin`** |
+| `application/x-drawnix` | **`.drawnix`** ✓ |
 
-**修法**：存文件时固定传 `application/octet-stream`（通用二进制），
-系统不会据此改扩展名，`文件名.drawnix` 才作数。
-常量本身保留原值——它标识文件格式，用于 Blob type，与 SAF 无关。
+**根因**：`ACTION_CREATE_DOCUMENT` 用
+`MimeTypeMap.getExtensionFromMimeType()` 查扩展名，
+**查得到就覆盖 `EXTRA_TITLE` 里的文件名；查不到才原样保留**。
 
-JS 侧（`native-files.ts`）和原生侧（`BINARY_MIME` 默认值）都改，双保险。
+所以「未知类型」才是这里唯一正确的选择——`octet-stream` 是个真实存在、
+有对应扩展名的类型（`.bin`），用它等于主动让系统改名。
 
-**验证**：`mobile-silent-save-verify.js` 新增两条断言，
-其中一条正则检查 `pickSaveFile({...})` 实参里不含 `vnd.drawnix+json`
-（不能笼统断言整个产物里没有这个串——常量本身就该在）。
-改回 `+json` 会让它立刻变红并打印出错误的实参（已反向验证）。
+**另一个必须同时处理的情况**：一旦记住过 URI，「保存」就直接覆写那个 URI、
+不再弹选择器，也就走不到「创建后改名」的逻辑。
+若那个 URI 是旧版本存坏的名字，会一直沿用错误名字。
+所以覆写前先调 `ensureFileName()` 校正（名字已正确时原生侧不做任何操作）。
+
+**真机验证**（Pixel 7 / Android 15）：文件名 `中心主题_1.drawnix`，
+后缀正确，且 URI 已被记住（下次保存静默覆写）。
 
 ### 决策：加「新建画布」，而不是只靠「清除画布」
 

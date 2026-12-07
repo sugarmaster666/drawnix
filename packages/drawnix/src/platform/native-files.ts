@@ -164,8 +164,34 @@ export const saveFileSaf = async (
   if (existingUri) {
     const usable = await DrawnixSaf.canWrite({ uri: existingUri }).catch(() => ({ ok: false }));
     if (usable.ok) {
+      /*
+       * 覆写前先把文件名校正一次。
+       *
+       * 一旦记住过 URI，「保存」就直接写它、不会再弹选择器，
+       * 于是走不到「创建后改名」那段逻辑。如果这个 URI 是旧版本存坏的名字
+       * （`.bin` / `.drawnix.json`），每次保存都在继续用错误名字。
+       *
+       * 名字已经对时原生侧不会做任何事，所以这个调用没有额外开销。
+       */
+      let targetUri = existingUri;
       try {
-        const written = await DrawnixSaf.writeToUri({ uri: existingUri, data });
+        const ensured = await DrawnixSaf.ensureFileName({
+          uri: existingUri,
+          fileName: `${baseName}.drawnix`,
+        });
+        if (ensured.uri) {
+          targetUri = ensured.uri;
+          if (ensured.uri !== existingUri) {
+            // rename 后 URI 变了，记忆也要跟着更新，否则下次覆写旧 URI 会失败
+            rememberUri(ensured.uri, ensured.name ?? baseName);
+          }
+        }
+      } catch {
+        // 校正失败不影响覆写，保持原 URI
+      }
+
+      try {
+        const written = await DrawnixSaf.writeToUri({ uri: targetUri, data });
         return {
           pickedNewLocation: false,
           fileName: written.name ?? baseName,
@@ -184,14 +210,24 @@ export const saveFileSaf = async (
   const picked = await DrawnixSaf.pickSaveFile({
     fileName: baseName,
     /*
-     * ⚠️ 存文件必须用 `application/octet-stream`，不能传 `application/vnd.drawnix+json`。
+     * ⚠️ 必须传一个 **Android 不认识的** MIME 类型。
      *
-     * Android 的 SAF 会按 MIME 类型**推导扩展名**，而 `+json` 会被识别成 `.json`，
-     * 于是用户看到文件名变成 `xxx.drawnix.json`（甚至被某些 ROM 显示成
-     * `drawnix+json`）。`application/octet-stream` 是通用二进制类型，
-     * 系统不会据此改扩展名，`EXTRA_TITLE` 里给的名字才作数。
+     * `ACTION_CREATE_DOCUMENT` 会按 MIME 推导扩展名，把 `EXTRA_TITLE` 里的
+     * 文件名改掉。实测各 MIME 的表现：
+     *
+     * | 传的 MIME                        | 存出来的后缀      |
+     * | ---                              | ---                |
+     * | application/vnd.drawnix+json     | .drawnix.json      |
+     * | application/octet-stream         | **.bin**           |
+     * | application/x-drawnix（没人认识）| **保持 .drawnix**  |
+     *
+     * 原因：系统用 `MimeTypeMap.getExtensionFromMimeType()` 查扩展名，
+     * 查得到就改（json / bin），**查不到就原样保留 `EXTRA_TITLE`**。
+     * 所以「未知类型」反而是这里唯一正确的选择。
+     *
+     * 打开文件用的是通配类型，与这里的存文件类型无关，不影响复用。
      */
-    mimeType: 'application/octet-stream',
+    mimeType: 'application/x-drawnix',
     initialUri: readLastLocation(),
   });
   if (picked.canceled || !picked.uri) {

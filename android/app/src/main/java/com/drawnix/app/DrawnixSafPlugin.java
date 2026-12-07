@@ -31,14 +31,21 @@ import java.io.OutputStream;
 public class DrawnixSafPlugin extends Plugin {
 
     /**
-     * 存文件一律用通用二进制类型。
+     * 存文件用的 MIME。
      *
-     * 不能传 `application/vnd.drawnix+json`：SAF 会按 MIME **推导扩展名**，
-     * `+json` 会让用户看到 `xxx.drawnix.json`（部分 ROM 干脆显示成
-     * `drawnix+json`）。`application/octet-stream` 不会触发扩展名推导，
-     * `EXTRA_TITLE` 里给的文件名才作数。
+     * ⚠️ 必须是 **Android 不认识的** 类型，不能用 octet-stream 或 +json：
+     *
+     * | MIME                            | 存出来的后缀      |
+     * | ---                             | ---                |
+     * | application/vnd.drawnix+json    | .drawnix.json      |
+     * | application/octet-stream        | .bin               |
+     * | application/x-drawnix           | **.drawnix** ✓     |
+     *
+     * 原因：`ACTION_CREATE_DOCUMENT` 用 `MimeTypeMap.getExtensionFromMimeType()`
+     * 查扩展名，查得到就覆盖 `EXTRA_TITLE` 里的文件名，**查不到才原样保留**。
+     * 所以这里要给它一个它不认识的类型。
      */
-    private static final String BINARY_MIME = "application/octet-stream";
+    private static final String DRAWNIX_MIME = "application/x-drawnix";
 
     /**
      * 让用户打开一个已有文件（系统「打开文件」对话框）。
@@ -163,7 +170,7 @@ public class DrawnixSafPlugin extends Plugin {
     @PluginMethod
     public void pickSaveFile(PluginCall call) {
         String fileName = call.getString("fileName", "drawnix.drawnix");
-        String mimeType = call.getString("mimeType", BINARY_MIME);
+        String mimeType = call.getString("mimeType", DRAWNIX_MIME);
 
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -202,11 +209,68 @@ public class DrawnixSafPlugin extends Plugin {
             // 只是下次需要重新选。不当作致命错误。
         }
 
+        /*
+         * 把系统可能改坏的文件名改回来。
+         *
+         * Android 的 ACTION_CREATE_DOCUMENT 虽然接受 EXTRA_TITLE，
+         * 但**部分 provider 会按 MIME 类型覆盖扩展名**：
+         *   - `application/vnd.drawnix+json` → `xxx.drawnix.json`
+         *   - `application/octet-stream`    → `xxx.bin`
+         *
+         * 只换 MIME 治不了：不同的 MIME 只是换成另一种错误后缀。
+         * 唯一可靠的做法是创建完成后，用 DocumentsContract 显式改名。
+         *
+         * 改名失败不算致命（少数 provider 不支持 rename），
+         * 此时至少把「实际拿到的名字」如实回传，让 JS 侧有据可循。
+         */
+        String desiredName = call.getString("fileName", "drawnix.drawnix");
+        String actualName = queryDisplayName(uri);
+        String finalUri = uri.toString();
+        if (actualName == null || !actualName.equals(desiredName)) {
+            Uri renamed = renameDocument(uri, desiredName);
+            if (renamed != null) {
+                // rename 可能返回新 URI，后续覆写要用它
+                finalUri = renamed.toString();
+                String name = queryDisplayName(renamed);
+                if (name != null && !name.isEmpty()) {
+                    actualName = name;
+                }
+            }
+        }
+
         JSObject ret = new JSObject();
         ret.put("canceled", false);
-        ret.put("uri", uri.toString());
-        ret.put("name", queryDisplayName(uri));
+        ret.put("uri", finalUri);
+        ret.put("name", actualName != null ? actualName : desiredName);
         call.resolve(ret);
+    }
+
+    /**
+     * 把 SAF 文档改名为指定名字，返回改名后的 URI（可能为 null 表示不支持）。
+     *
+     * 为什么要这么做：`ACTION_CREATE_DOCUMENT` 的 `EXTRA_TITLE` 只是"建议名"，
+     * 很多 provider（含原生 DocumentsUI）会按 MIME 类型追加/替换扩展名，
+     * 于是用户存出来是 `xxx.bin` 或 `xxx.drawnix.json`。
+     * 换 MIME 只能换一种错误后缀，治不了根。
+     *
+     * `DocumentsContract.renameDocument()` 能改真实文件名；
+     * 改名后可能返回新 URI，调用方必须采用返回值，否则后续覆写会失败。
+     */
+    private Uri renameDocument(Uri uri, String desiredName) {
+        // 仅 content:// 的文档 URI 支持 rename
+        if (!"content".equals(uri.getScheme())) {
+            return null;
+        }
+        try {
+            return android.provider.DocumentsContract.renameDocument(
+                getContext().getContentResolver(),
+                uri,
+                desiredName
+            );
+        } catch (Exception ignored) {
+            // 部分 provider 不支持 rename，或名字冲突；保持原名，不阻断保存
+            return null;
+        }
     }
 
     /**
@@ -245,6 +309,53 @@ public class DrawnixSafPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("写入失败: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 确保已有文档的文件名是期望的名字（用户已记住上次位置时用）。
+     *
+     * 为什么需要单独一个方法：一旦记住过 URI，「保存」就直接覆写那个 URI、
+     * 根本不会再弹 `pickSaveFile`，也就走不到创建后的改名逻辑。
+     * 而那个 URI 可能是**旧版本存坏的**（`.bin` / `.drawnix.json`），
+     * 于是每次覆写都在继续用错误名字。
+     *
+     * 这里在覆写前把名字校正一次（已经对就不动，避免每次保存都 rename）。
+     */
+    @PluginMethod
+    public void ensureFileName(PluginCall call) {
+        String uriString = call.getString("uri");
+        String desiredName = call.getString("fileName", "drawnix.drawnix");
+        JSObject ret = new JSObject();
+        if (uriString == null) {
+            ret.put("ok", false);
+            call.resolve(ret);
+            return;
+        }
+        Uri uri = Uri.parse(uriString);
+        String current = queryDisplayName(uri);
+        if (current != null && current.equals(desiredName)) {
+            // 名字已经对，什么都不做（避免每次保存都触发一次 rename）
+            ret.put("ok", true);
+            ret.put("uri", uriString);
+            ret.put("name", current);
+            ret.put("renamed", false);
+            call.resolve(ret);
+            return;
+        }
+        Uri renamed = renameDocument(uri, desiredName);
+        if (renamed != null) {
+            ret.put("ok", true);
+            ret.put("uri", renamed.toString());
+            ret.put("name", queryDisplayName(renamed));
+            ret.put("renamed", true);
+        } else {
+            // 不支持 rename：保持原样，不阻断保存
+            ret.put("ok", true);
+            ret.put("uri", uriString);
+            ret.put("name", current);
+            ret.put("renamed", false);
+        }
+        call.resolve(ret);
     }
 
     /** 检查之前记下的 URI 是否还能写（用户可能把文件删了或移动了） */

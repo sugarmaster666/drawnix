@@ -62,25 +62,32 @@ const readBundleSource = () => {
     log(source.includes('saf-uri'), '存在 SAF URI 句柄类型（保存可写回原文件）');
 
     /*
-     * 存文件的 MIME 必须是通用二进制，不能是 `application/vnd.drawnix+json`。
+     * 存文件必须用一个 **Android 不认识的** MIME。
      *
-     * Android 的 SAF 会按 MIME 推导扩展名，`+json` 会让文件名变成
-     * `xxx.drawnix.json`（部分 ROM 显示成 `drawnix+json`）。
-     * 这条曾经真的出过问题，固化成断言防止改回去。
+     * `ACTION_CREATE_DOCUMENT` 用 MimeTypeMap 查扩展名：
+     * 查得到就覆盖 EXTRA_TITLE 里的文件名，查不到才原样保留。
      *
-     * 注意：`application/vnd.drawnix+json` 这个**常量本身**是对的
-     * （用作 Blob 的 type，标识文件格式），不能断言它不存在。
-     * 要断言的是「传给 SAF 保存的那个 mimeType 参数」不是它。
+     *   application/vnd.drawnix+json  →  xxx.drawnix.json
+     *   application/octet-stream      →  xxx.bin          ← 都踩过
+     *   application/x-drawnix         →  xxx.drawnix  ✓
+     *
+     * 所以这条断言检查的是「既不是 +json，也不是 octet-stream」。
      */
     const safCall = /pickSaveFile\(\{[^}]*\}/s.exec(source)?.[0] ?? '';
     log(
       !/vnd\.drawnix\+json/.test(safCall),
-      '传给 SAF 存文件的 mimeType 不含 +json（否则后缀会变成 .json）',
+      '传给 SAF 存文件的 MIME 不是 +json（否则后缀变 .json）',
       safCall ? safCall.slice(0, 80) : '(未找到调用)'
     );
     log(
-      source.includes('application/octet-stream'),
-      '存文件使用 application/octet-stream（不会推导出多余后缀）'
+      !/octet-stream/.test(safCall),
+      '传给 SAF 存文件的 MIME 不是 octet-stream（否则后缀变 .bin）',
+      safCall ? safCall.slice(0, 80) : '(未找到调用)'
+    );
+    log(
+      /application\/x-drawnix/.test(safCall),
+      '存文件用的是系统不认识的 application/x-drawnix（保留 .drawnix 后缀）',
+      safCall ? safCall.slice(0, 80) : '(未找到调用)'
     );
 
     /*

@@ -47,6 +47,19 @@ export interface DrawnixSafPlugin {
   pickOpenFile(options?: { mimeType?: string; initialUri?: string }): Promise<SafOpenResult>;
   writeToUri(options: { uri: string; data: string }): Promise<SafWriteResult>;
   canWrite(options: { uri: string }): Promise<{ ok: boolean }>;
+  /**
+   * 把已有文档的文件名校正成期望值（已正确则不动）。
+   *
+   * 用途：记住过保存位置后，「保存」会直接覆写那个 URI、不再弹选择器，
+   * 也就走不到创建后的改名逻辑。若那个 URI 是旧版本存坏的名字
+   * （`.bin` / `.drawnix.json`），需要靠这个在覆写前纠正。
+   */
+  ensureFileName(options: { uri: string; fileName: string }): Promise<{
+    ok: boolean;
+    uri?: string;
+    name?: string;
+    renamed?: boolean;
+  }>;
 }
 
 export const DrawnixSaf = registerPlugin<DrawnixSafPlugin>('DrawnixSaf');
