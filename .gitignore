@@ -73,3 +73,4 @@ tmp-cdp/
 
 # 提交信息临时文件
 .msg.txt
+tmp-*.js
