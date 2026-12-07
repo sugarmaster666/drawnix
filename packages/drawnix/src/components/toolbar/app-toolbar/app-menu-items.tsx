@@ -1,6 +1,20 @@
-import { ExportImageIcon, GithubIcon, OpenFileIcon, SaveFileIcon, TrashIcon } from '../../icons';
+import {
+  ExportImageIcon,
+  GithubIcon,
+  NewBoardIcon,
+  OpenFileIcon,
+  SaveFileIcon,
+  TrashIcon,
+} from '../../icons';
 import { useBoard, useListRender } from '@plait-board/react-board';
-import { BoardTransforms, PlaitBoard, PlaitElement, PlaitTheme, Viewport } from '@plait/core';
+import {
+  BoardTransforms,
+  PlaitBoard,
+  PlaitElement,
+  PlaitPointerType,
+  PlaitTheme,
+  Viewport,
+} from '@plait/core';
 import { loadFromJSON } from '../../../data/json';
 import {
   createPatchApplier,
@@ -214,6 +228,62 @@ export const CleanBoard = () => {
   );
 };
 CleanBoard.displayName = 'CleanBoard';
+
+/**
+ * 「新建画布」。
+ *
+ * 为什么需要它（用户报的隐患）：
+ * 「清除画布」只清内容、**不动 fileHandle**，所以清空后点「保存到本文件」
+ * 会把空画布直接覆写进原文件，原内容就没了。
+ *
+ * 新建与清除的区别就在这里：新建必须**同时解除与原文件的关联**
+ * （`fileHandle = null`），之后保存会走「另存为」逻辑，产生新文件，
+ * 不会碰到原文件。
+ *
+ * 画布内容为空时直接新建、不打扰用户；有内容才弹确认框，避免误点丢内容。
+ */
+export const NewBoard = () => {
+  const board = useBoard();
+  const { appState, setAppState, showToast } = useDrawnix();
+  const { t } = useI18n();
+
+  const createNewBoard = () => {
+    board.deleteFragment(board.children);
+    BoardTransforms.updatePointerType(board, PlaitPointerType.selection);
+    // 关键：解除与原文件的关联，否则「保存」会覆盖原文件
+    setAppState({
+      ...appState,
+      fileHandle: null,
+      openCleanConfirm: false,
+      openNewConfirm: false,
+    });
+    showToast({ type: 'success', message: t('toast.createdNewBoard') });
+  };
+
+  return (
+    <MenuItem
+      icon={NewBoardIcon}
+      data-testid="new-board-button"
+      onSelect={() => {
+        if (!board.children.length) {
+          // 已经是空画布，不必确认
+          createNewBoard();
+          return;
+        }
+        // 有内容：走确认框，确认后执行「新建」语义（见 clean-confirm.tsx）
+        setAppState({
+          ...appState,
+          openNewConfirm: true,
+        });
+      }}
+      shortcut={getShortcutKey('CtrlOrCmd+N')}
+      aria-label={t('menu.newBoard')}
+    >
+      {t('menu.newBoard')}
+    </MenuItem>
+  );
+};
+NewBoard.displayName = 'NewBoard';
 
 export const Socials = () => {
   return (

@@ -100,6 +100,10 @@ const zhTranslations: Translations = {
   'menu.exportImage.svg': 'SVG',
   'menu.exportImage.png': 'PNG',
   'menu.exportImage.jpg': 'JPG',
+  'menu.newBoard': '新建画布',
+  'cleanConfirm.newBoardTitle': '新建空白画布',
+  'cleanConfirm.newBoardDescription': '当前画布内容将被清空，并解除与原文件的关联。之后的保存会另存为新文件，不会覆盖原文件。',
+  'toast.createdNewBoard': '已新建空白画布',
   'menu.cleanBoard': '清除画布',
   'menu.github': 'GitHub',
 

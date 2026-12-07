@@ -130,6 +130,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
       fileHandle: null,
       openDialogType: null,
       openCleanConfirm: false,
+      openNewConfirm: false,
       openSaveAs: false,
       copyTransparent: initialPreference?.copyTransparent ?? false,
       exportTransparent: initialPreference?.exportTransparent ?? false,

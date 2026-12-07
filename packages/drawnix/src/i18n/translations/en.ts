@@ -98,6 +98,10 @@ const enTranslations: Translations = {
   'menu.exportImage.svg': 'SVG',
   'menu.exportImage.png': 'PNG',
   'menu.exportImage.jpg': 'JPG',
+  'menu.newBoard': 'New Board',
+  'cleanConfirm.newBoardTitle': 'Create a new blank board',
+  'cleanConfirm.newBoardDescription': 'Current content will be cleared and detached from the original file. Saving afterwards will create a new file instead of overwriting the original.',
+  'toast.createdNewBoard': 'Created a new blank board',
   'menu.cleanBoard': 'Clear Board',
   'menu.github': 'GitHub',
 

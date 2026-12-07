@@ -100,6 +100,10 @@ const ruTranslations: Translations = {
   'menu.exportImage.svg': 'SVG',
   'menu.exportImage.png': 'PNG',
   'menu.exportImage.jpg': 'JPG',
+  'menu.newBoard': 'Новая доска',
+  'cleanConfirm.newBoardTitle': 'Создать пустую доску',
+  'cleanConfirm.newBoardDescription': 'Текущее содержимое будет очищено и отвязано от исходного файла. Последующее сохранение создаст новый файл, не перезаписывая исходный.',
+  'toast.createdNewBoard': 'Создана новая пустая доска',
   'menu.cleanBoard': 'Очистить доску',
   'menu.github': 'GitHub',
 

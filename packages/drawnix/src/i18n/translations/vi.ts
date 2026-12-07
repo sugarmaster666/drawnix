@@ -100,6 +100,10 @@ const viTranslations: Translations = {
   'menu.exportImage.svg': 'SVG',
   'menu.exportImage.png': 'PNG',
   'menu.exportImage.jpg': 'JPG',
+  'menu.newBoard': 'Bảng mới',
+  'cleanConfirm.newBoardTitle': 'Tạo bảng trống mới',
+  'cleanConfirm.newBoardDescription': 'Nội dung hiện tại sẽ bị xóa và tách khỏi tệp gốc. Lần lưu sau sẽ tạo tệp mới thay vì ghi đè tệp gốc.',
+  'toast.createdNewBoard': 'Đã tạo bảng trống mới',
   'menu.cleanBoard': 'Xóa bảng',
   'menu.github': 'GitHub',
 

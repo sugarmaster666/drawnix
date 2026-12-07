@@ -99,6 +99,10 @@ const arTranslations: Translations = {
   'menu.exportImage.svg': 'SVG',
   'menu.exportImage.png': 'PNG',
   'menu.exportImage.jpg': 'JPG',
+  'menu.newBoard': 'لوحة جديدة',
+  'cleanConfirm.newBoardTitle': 'إنشاء لوحة فارغة جديدة',
+  'cleanConfirm.newBoardDescription': 'سيتم مسح المحتوى الحالي وفصله عن الملف الأصلي. الحفظ بعد ذلك سينشئ ملفًا جديدًا بدلًا من استبدال الملف الأصلي.',
+  'toast.createdNewBoard': 'تم إنشاء لوحة فارغة جديدة',
   'menu.cleanBoard': 'مسح اللوحة',
   'menu.github': 'غيت هب',
 

@@ -693,3 +693,25 @@ export const FontSizeStepperDownIcon: React.FC<React.SVGProps<SVGSVGElement>> = 
     </svg>
   );
 };
+
+/**
+ * 「新建画布」图标：一张纸 + 右上角的加号。
+ * 与「清除画布」的垃圾桶区分开——两者语义不同，图标必须不同。
+ */
+export const NewBoardIcon = createIcon(
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor">
+    <path
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M11.667 2.5H5.833c-.92 0-1.666.746-1.666 1.667v11.666c0 .92.746 1.667 1.666 1.667h8.334c.92 0 1.666-.747 1.666-1.667V6.667l-4.166-4.167Z"
+    />
+    <path
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M11.667 2.5v4.167h4.166"
+    />
+    <path strokeWidth="1.25" strokeLinecap="round" d="M10 10.833v3.334M8.333 12.5h3.334" />
+  </svg>
+);

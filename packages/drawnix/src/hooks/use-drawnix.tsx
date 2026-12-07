@@ -78,6 +78,13 @@ export type DrawnixState = {
   fileHandle: DrawnixFileHandle;
   openDialogType: DialogType | null;
   openCleanConfirm: boolean;
+  /**
+   * 「新建画布」确认框。
+   *
+   * 与 openCleanConfirm 分开：清除只清内容，新建还要**解除与原文件的关联**，
+   * 两者文案与后果不同，不能共用一个开关。
+   */
+  openNewConfirm: boolean;
   /** 「另存为」文件名确认框（仅 Capacitor 宿主使用，见 components/save-as-dialog） */
   openSaveAs: boolean;
   copyTransparent: boolean;

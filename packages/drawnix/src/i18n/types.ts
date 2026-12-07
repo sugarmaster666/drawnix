@@ -106,6 +106,10 @@ export interface Translations {
   'menu.exportImage.png': string;
   'menu.exportImage.jpg': string;
   'menu.cleanBoard': string;
+  'menu.newBoard': string;
+  'cleanConfirm.newBoardTitle': string;
+  'cleanConfirm.newBoardDescription': string;
+  'toast.createdNewBoard': string;
   'menu.github': string;
 
   // Dialog translations

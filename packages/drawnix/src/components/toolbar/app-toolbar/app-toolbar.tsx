@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../popover/popover';
 import { useState } from 'react';
 import {
   CleanBoard,
+  NewBoard,
   OpenFile,
   SaveAsFile,
   SaveAsImage,
@@ -66,6 +67,7 @@ export const AppToolbar = () => {
               }}
             >
               <OpenFile></OpenFile>
+              <NewBoard></NewBoard>
               <SaveToFile></SaveToFile>
               <SaveAsFile></SaveAsFile>
               <SaveAsImage></SaveAsImage>
