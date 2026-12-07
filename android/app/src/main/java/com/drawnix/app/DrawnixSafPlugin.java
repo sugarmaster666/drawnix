@@ -83,7 +83,36 @@ public class DrawnixSafPlugin extends Plugin {
         try {
             Uri uri = Uri.parse(initialUri);
             Uri target = uri;
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+
+            /*
+             * ⚠️ tree URI 和 document URI 要区别对待。
+             *
+             * - **tree URI**（`.../tree/...`）：它本身就是**文件夹**，
+             *   直接交给 EXTRA_INITIAL_URI 即可。
+             *   以前不区分、一律去查 `parent` 列，结果把文件夹替换成了
+             *   它的上一层甚至更外面，选择器于是从根目录开始
+             *   （用户报的「没有默认上次位置」就是这个）。
+             *
+             * - **document URI**：它指向单个文件，而选择器只接受文件夹，
+             *   所以要往上找一级 `parent`。
+             */
+            boolean isTreeUri = android.provider.DocumentsContract.isTreeUri(uri);
+            if (isTreeUri) {
+                /*
+                 * tree URI 要转成「该树根目录的 document URI」再传。
+                 *
+                 * `EXTRA_INITIAL_URI` 接受两种形式，但部分 DocumentsUI
+                 * 只认 document URI；直接传 `.../tree/...` 会被忽略、
+                 * 退回根目录（一加 ColorOS 实测如此）。
+                 */
+                try {
+                    String docId = android.provider.DocumentsContract.getTreeDocumentId(uri);
+                    target = android.provider.DocumentsContract.buildDocumentUriUsingTree(uri, docId);
+                } catch (Exception ignored) {
+                    // 转不了就用原 tree URI 兜底
+                    target = uri;
+                }
+            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 try (
                     android.database.Cursor cursor = getContext()
                         .getContentResolver()
@@ -164,20 +193,238 @@ public class DrawnixSafPlugin extends Plugin {
     }
 
     /**
-     * 让用户选一个保存位置（系统「保存文件」对话框）。
+     * 让用户选一个**文件夹**作为保存位置。
+     *
+     * 为什么是文件夹而不是文件：用户要的三件事彼此冲突，
+     * 只有「选文件夹」能同时满足：
+     *
+     * | 诉求 | 创建文档 | 打开文档 | **选文件夹** |
+     * | --- | --- | --- | --- |
+     * | 能新建文件 | ✓ | ✗ | ✓ |
+     * | 能看见已有文件（不撞名） | ✗ | ✓ | ✓（我们在应用内列） |
+     * | 重名可覆盖、不偷偷加 _1 | ✗ | ✓ | ✓（我们决定） |
+     *
+     * 选完文件夹后，文件名由我们控制，在应用内检测重名并询问用户，
+     * 完全不依赖各 ROM 的 DocumentsUI 行为差异。
+     */
+    @PluginMethod
+    public void pickSaveDirectory(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        );
+        /*
+         * `ACTION_OPEN_DOCUMENT_TREE` 的初始位置要额外加一个 flag 才被采纳：
+         * `FLAG_GRANT_PREFIX_URI_PERMISSION` 让授权覆盖整个子树，
+         * 配合 EXTRA_INITIAL_URI 才能稳定定位到目标文件夹。
+         *
+         * 不加的话，部分 ROM（实测一加 ColorOS）会忽略初始位置、从根目录开始，
+         * 而旧版「分享面板」本来就没有定位概念，所以那时看起来是"正常"的。
+         */
+        intent.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        applyInitialUri(intent, call.getString("initialUri"));
+        startActivityForResult(call, intent, "handlePickSaveDirectory");
+    }
+
+    @ActivityCallback
+    private void handlePickSaveDirectory(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject ret = new JSObject();
+            ret.put("canceled", true);
+            call.resolve(ret);
+            return;
+        }
+        Uri treeUri = result.getData().getData();
+        if (treeUri == null) {
+            call.reject("没有拿到文件夹");
+            return;
+        }
+        // 文件夹的持久授权：之后可以在里面自由增删
+        try {
+            getContext()
+                .getContentResolver()
+                .takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+            // 少数 provider 不支持持久授权；本次仍可用
+        }
+        JSObject ret = new JSObject();
+        ret.put("canceled", false);
+        ret.put("uri", treeUri.toString());
+        ret.put("name", queryDisplayName(treeUri));
+        call.resolve(ret);
+    }
+
+    /**
+     * 在指定文件夹里创建或覆盖一个文件。
+     *
+     * `overwrite` 为 true 时会先删掉同名文件（如果存在）再建，
+     * 从而避免系统自动加 `_1` —— 重名该不该覆盖由应用内询问用户决定，
+     * 系统不该替我们做这个决定。
+     */
+    @PluginMethod
+    public void writeFileInDirectory(PluginCall call) {
+        String treeUriString = call.getString("treeUri");
+        String fileName = call.getString("fileName");
+        String dataBase64 = call.getString("data");
+        boolean overwrite = Boolean.TRUE.equals(call.getBoolean("overwrite", Boolean.FALSE));
+
+        if (treeUriString == null || fileName == null || dataBase64 == null) {
+            call.reject("缺少 treeUri / fileName / data");
+            return;
+        }
+
+        try {
+            Uri treeUri = Uri.parse(treeUriString);
+            String treeDocId = android.provider.DocumentsContract.getTreeDocumentId(treeUri);
+            Uri dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                treeUri,
+                treeDocId
+            );
+
+            // 先看看同名文件是否已存在
+            String existingDocId = findChild(treeUri, treeDocId, fileName);
+            if (existingDocId != null) {
+                if (!overwrite) {
+                    JSObject ret = new JSObject();
+                    ret.put("exists", true);
+                    ret.put("name", fileName);
+                    call.resolve(ret);
+                    return;
+                }
+                // 覆盖：先删旧的，再建新的（避免 _1）
+                try {
+                    android.provider.DocumentsContract.deleteDocument(
+                        getContext().getContentResolver(),
+                        android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                            treeUri,
+                            existingDocId
+                        )
+                    );
+                } catch (Exception ignored) {
+                    // 删不掉就退化为「直接写原文件」
+                    Uri target = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri,
+                        existingDocId
+                    );
+                    writeBytes(target, dataBase64);
+                    JSObject ret = new JSObject();
+                    ret.put("exists", false);
+                    ret.put("uri", target.toString());
+                    ret.put("name", queryDisplayName(target));
+                    call.resolve(ret);
+                    return;
+                }
+            }
+
+            Uri created = android.provider.DocumentsContract.createDocument(
+                getContext().getContentResolver(),
+                dirUri,
+                DRAWNIX_MIME,
+                fileName
+            );
+            if (created == null) {
+                call.reject("创建文件失败");
+                return;
+            }
+            writeBytes(created, dataBase64);
+
+            JSObject ret = new JSObject();
+            ret.put("exists", false);
+            ret.put("uri", created.toString());
+            ret.put("name", queryDisplayName(created));
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("写入失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 在文件夹里按显示名找子文档，返回其 documentId */
+    private String findChild(Uri treeUri, String treeDocId, String fileName) {
+        Uri childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri,
+            treeDocId
+        );
+        try (
+            android.database.Cursor cursor = getContext()
+                .getContentResolver()
+                .query(
+                    childrenUri,
+                    new String[] {
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    },
+                    null,
+                    null,
+                    null
+                )
+        ) {
+            if (cursor != null) {
+                while (cursor.moveToNext()) {
+                    String name = cursor.getString(1);
+                    if (fileName.equals(name)) {
+                        return cursor.getString(0);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 查不到就当不存在
+        }
+        return null;
+    }
+
+    /** 把 base64 写进某个文档 URI */
+    private void writeBytes(Uri uri, String dataBase64) throws Exception {
+        byte[] bytes = android.util.Base64.decode(dataBase64, android.util.Base64.DEFAULT);
+        try (
+            java.io.OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")
+        ) {
+            if (out == null) {
+                throw new Exception("无法打开输出流");
+            }
+            out.write(bytes);
+            out.flush();
+        }
+    }
+
+    /**
+     * 让用户选一个保存位置（旧接口，保留以兼容）。
      * 返回 content:// URI —— 这个 URI 带持久权限，可以留到下次用。
      */
     @PluginMethod
     public void pickSaveFile(PluginCall call) {
         String fileName = call.getString("fileName", "drawnix.drawnix");
         String mimeType = call.getString("mimeType", DRAWNIX_MIME);
+        String initialUri = call.getString("initialUri");
 
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        /*
+         * 用「打开文档」而不是「创建文档」。
+         *
+         * 用户的两个明确诉求决定了这个选择：
+         *   1. 「选保存位置时看不到其他文件，不知道会不会撞名」
+         *      —— ACTION_CREATE_DOCUMENT 只给一个"新建文件"输入框，不列目录内容
+         *   2. 「重名时系统偷偷加 _1，我宁愿它提示覆盖」
+         *      —— 同样的原因：创建模式下系统只能改名，无法覆盖
+         *
+         * ACTION_OPEN_DOCUMENT 会把目录里的文件都列出来（诉求 1），
+         * 选中已存在的文件即覆写它（诉求 2）；要新建时用系统的
+         * "新建文件"入口（DocumentsUI 里有这个按钮）。
+         *
+         * 拿到的是同一个 content:// URI，带持久授权，后续逻辑不变。
+         */
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(mimeType);
+        intent.setType("*/*");
+        // 只显示本应用能处理的文件类型，避免把图片视频都列出来
+        String[] extraMimeTypes = new String[] { mimeType, "application/octet-stream", "application/json" };
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, extraMimeTypes);
+        // 建议文件名（部分 DocumentsUI 在"新建文件"时会用它预填）
         intent.putExtra(Intent.EXTRA_TITLE, fileName);
-        // 同样停在「上次的位置」，省得每次重新找目录
-        applyInitialUri(intent, call.getString("initialUri"));
+        applyInitialUri(intent, initialUri);
 
         startActivityForResult(call, intent, "handlePickSaveFile");
     }
@@ -210,23 +457,20 @@ public class DrawnixSafPlugin extends Plugin {
         }
 
         /*
-         * 把系统可能改坏的文件名改回来。
+         * 是否把文件名校正成期望值。
          *
-         * Android 的 ACTION_CREATE_DOCUMENT 虽然接受 EXTRA_TITLE，
-         * 但**部分 provider 会按 MIME 类型覆盖扩展名**：
-         *   - `application/vnd.drawnix+json` → `xxx.drawnix.json`
-         *   - `application/octet-stream`    → `xxx.bin`
+         * 只有「新建文件」场景才需要：那时系统的建议名可能被 MIME 改坏
+         * （`.bin` / `.drawnix.json`），改名能救回来。
          *
-         * 只换 MIME 治不了：不同的 MIME 只是换成另一种错误后缀。
-         * 唯一可靠的做法是创建完成后，用 DocumentsContract 显式改名。
-         *
-         * 改名失败不算致命（少数 provider 不支持 rename），
-         * 此时至少把「实际拿到的名字」如实回传，让 JS 侧有据可循。
+         * 若是「用户从列表里挑了已有文件」，**绝不能改它的名字**——
+         * 用户明确选了那个文件，改名字等于动了别的东西。
+         * 由 JS 侧传 `renameToDesired` 决定（打开模式传 false）。
          */
+        boolean renameToDesired = call.getBoolean("renameToDesired", false);
         String desiredName = call.getString("fileName", "drawnix.drawnix");
         String actualName = queryDisplayName(uri);
         String finalUri = uri.toString();
-        if (actualName == null || !actualName.equals(desiredName)) {
+        if (renameToDesired && (actualName == null || !actualName.equals(desiredName))) {
             Uri renamed = renameDocument(uri, desiredName);
             if (renamed != null) {
                 // rename 可能返回新 URI，后续覆写要用它

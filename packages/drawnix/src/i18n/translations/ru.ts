@@ -137,6 +137,8 @@ const ruTranslations: Translations = {
   'cleanConfirm.ok': 'ОК',
 
   // Save-as dialog
+  'saveAs.firstSaveTitle': 'Сохранить в файл',
+  'saveAs.firstSaveHint': 'Введите имя файла, затем выберите место сохранения',
   'saveAs.title': 'Сохранить как',
   'saveAs.fileName': 'Имя файла',
   'saveAs.fileNamePlaceholder': 'Введите имя файла',

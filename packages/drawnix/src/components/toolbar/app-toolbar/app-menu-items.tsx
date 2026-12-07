@@ -53,7 +53,7 @@ import { isCapacitor } from '../../../platform/env';
  */
 export const SaveToFile = () => {
   const board = useBoard();
-  const { setAppState } = useDrawnix();
+  const { appState, setAppState } = useDrawnix();
   const { t } = useI18n();
   const updateAppState = createPatchApplier(setAppState);
 
@@ -61,6 +61,26 @@ export const SaveToFile = () => {
     <MenuItem
       data-testid="save-button"
       onSelect={() => {
+        /*
+         * 安卓上「从没保存过」的画布，第一次保存先弹改名框。
+         *
+         * 用户明确要求：「第一次保存应该像另存为一样弹改名窗口，
+         * 默认是根节点文字，改好再选保存位置」。
+         * 因为系统选文件夹的界面里改不了文件名，不在这里问就没机会了。
+         *
+         * 判断依据只用 `appState.fileHandle`：它表示**当前这个画布**
+         * 是否关联到具体文件。不能用「记住过保存位置」来判断——
+         * 那是全局记忆、跨画布共享，新建的画布会被误判成「已保存过」
+         * 从而跳过改名窗口（这个错犯过一次）。
+         */
+        if (isCapacitor() && !appState.fileHandle) {
+          setAppState((currentAppState) => ({
+            ...currentAppState,
+            openSaveAs: true,
+            openSaveAsMode: 'firstSave',
+          }));
+          return;
+        }
         void saveWithFeedback(board, updateAppState);
       }}
       icon={SaveFileIcon}
@@ -89,6 +109,7 @@ export const SaveAsFile = () => {
           setAppState((currentAppState) => ({
             ...currentAppState,
             openSaveAs: true,
+            openSaveAsMode: 'saveAs',
           }));
           return;
         }

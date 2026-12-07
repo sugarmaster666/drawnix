@@ -7,12 +7,17 @@ import { getRootNodeName, sanitizeFileBaseName, saveJSON } from '../../data/json
 import './save-as-dialog.scss';
 
 /**
- * 「另存为」文件名确认框。
+ * 文件名确认框（「另存为」与「首次保存」共用）。
  *
- * 为什么需要：Android 上另存为直接跳系统分享面板，
- * 文件名由我们事先写死，用户在分享面板里改不了（只能改落盘目录）。
+ * 为什么需要：Android 上保存走系统对话框，文件名由我们事先写死，
+ * 用户在系统界面里改不了（只能改落盘目录）。
  * 原来是时间戳 `1795882019759.drawnix`，完全认不出是哪个文件——
- * 所以这里在唤起分享面板前先让用户确认/修改文件名。
+ * 所以这里在唤起系统界面前先让用户确认/修改文件名。
+ *
+ * 两种入口（由 `appState.openSaveAsMode` 区分）：
+ * - `'saveAs'`：另存为，存成新文件
+ * - `'firstSave'`：从没保存过的画布点「保存到本文件」
+ *   —— 用户明确要求「第一次保存也该让我改名，默认是根节点文字」
  *
  * 桌面端和浏览器不受影响：它们本来就有系统级保存对话框可以改名，
  * 多一层会显得啰嗦，所以只在 Capacitor 宿主下启用。
@@ -24,7 +29,9 @@ export const SaveAsDialog = ({ container }: { container: HTMLElement | null }) =
   const [name, setName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const mode = appState.openSaveAsMode;
   const open = !!appState.openSaveAs;
+  const isFirstSave = mode === 'firstSave';
 
   // 每次打开都用当前根节点文字重新预填，避免残留上一次的输入
   useEffect(() => {
@@ -44,15 +51,29 @@ export const SaveAsDialog = ({ container }: { container: HTMLElement | null }) =
     setAppState((currentAppState) => ({
       ...currentAppState,
       openSaveAs: false,
+      openSaveAsMode: null,
     }));
-    void saveJSON(board, null, sanitizeFileBaseName(trimmed)).then(({ fileHandle }) => {
+    const baseName = sanitizeFileBaseName(trimmed);
+    // 两种模式都走 saveJSON，只是提示语不同：
+    // 首次保存提示「已保存」，另存为提示「已另存为」。
+    void saveJSON(board, null, baseName).then(({ fileHandle, canceled }) => {
+      /*
+       * ⚠️ 必须先判断 canceled。
+       *
+       * 用户在系统「选文件夹」界面点了取消时什么都没写，
+       * 这时若照样弹「已保存」，等于骗用户说文件存好了——
+       * 用户会以为存住了，实际上数据还在内存里。
+       */
+      if (canceled) {
+        return;
+      }
       setAppState((currentAppState) => ({
         ...currentAppState,
         fileHandle,
       }));
       showToast({
         type: 'success',
-        message: t('toast.savedAsFile'),
+        message: isFirstSave ? t('toast.savedToFile') : t('toast.savedAsFile'),
       });
     });
   };
@@ -68,7 +89,12 @@ export const SaveAsDialog = ({ container }: { container: HTMLElement | null }) =
       }}
     >
       <DialogContent className="save-as-dialog" container={container}>
-        <h2 className="save-as-dialog__title">{t('saveAs.title')}</h2>
+        <h2 className="save-as-dialog__title">
+          {isFirstSave ? t('saveAs.firstSaveTitle') : t('saveAs.title')}
+        </h2>
+        {isFirstSave && (
+          <p className="save-as-dialog__hint">{t('saveAs.firstSaveHint')}</p>
+        )}
         <label className="save-as-dialog__label" htmlFor="save-as-file-name">
           {t('saveAs.fileName')}
         </label>

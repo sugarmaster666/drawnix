@@ -136,6 +136,8 @@ const viTranslations: Translations = {
   'cleanConfirm.ok': 'Đồng ý',
 
   // Save-as dialog
+  'saveAs.firstSaveTitle': 'Lưu vào tệp',
+  'saveAs.firstSaveHint': 'Nhập tên tệp, sau đó chọn vị trí lưu',
   'saveAs.title': 'Lưu thành',
   'saveAs.fileName': 'Tên tệp',
   'saveAs.fileNamePlaceholder': 'Nhập tên tệp',

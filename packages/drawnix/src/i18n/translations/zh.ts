@@ -136,6 +136,8 @@ const zhTranslations: Translations = {
   'cleanConfirm.ok': '确认',
 
   // Save-as dialog
+  'saveAs.firstSaveTitle': '保存到本文件',
+  'saveAs.firstSaveHint': '输入文件名，确认后再选择保存位置',
   'saveAs.title': '另存为',
   'saveAs.fileName': '文件名',
   'saveAs.fileNamePlaceholder': '输入文件名',

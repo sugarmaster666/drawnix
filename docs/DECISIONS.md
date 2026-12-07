@@ -343,6 +343,48 @@ board.options.hideScrollbar = true
 **真机验证**（Pixel 7 / Android 15）：文件名 `中心主题_1.drawnix`，
 后缀正确，且 URI 已被记住（下次保存静默覆写）。
 
+### 决策：Android 保存改为「选文件夹」模式
+
+**演进过程**（三种系统对话框都试过，这是唯一能同时满足的）：
+
+| 用户诉求 | 创建文档 | 打开文档 | **选文件夹** |
+| --- | --- | --- | --- |
+| 能新建文件 | ✓ | ✗ | ✓ |
+| 能看到已有文件（不撞名） | ✗ | ✓ | ✓ |
+| 重名可覆盖、不偷偷加 `_1` | ✗ | ✓ | ✓ |
+| 文件名可改 | ✗（按 MIME 改后缀） | ✗ | ✓ |
+
+前两种都撞过墙：
+
+- `ACTION_CREATE_DOCUMENT`：只给一个"新建文件"输入框，**看不到目录内容**，
+  重名时系统自动加 `_1`，而且按 MIME 推导扩展名（`.json` / `.bin` 都踩过）
+- `ACTION_OPEN_DOCUMENT`：能看到文件、能覆盖，但**没有新建入口**
+  （一加 ColorOS 的 DocumentsUI 实测没有）
+
+最终用 `ACTION_OPEN_DOCUMENT_TREE` 选一个文件夹，之后文件名完全由我们控制：
+重名时在应用内询问用户是否覆盖，不静默替换也不改名。
+
+**三个必须注意的实现细节**（都踩过）：
+
+1. **tree URI 不能当文件 URI 处理**：`applyInitialUri()` 原本一律去查 `parent` 列
+   往上找一级，但 tree URI 本身就是文件夹，这样会指到上一层甚至更外面，
+   选择器于是从根目录开始。要先用 `DocumentsContract.isTreeUri()` 区分。
+
+2. **tree URI 要转成 document URI 再传 `EXTRA_INITIAL_URI`**：
+   部分 DocumentsUI 只认 document URI，直接传 `.../tree/...` 会被忽略。
+
+3. **`ACTION_OPEN_DOCUMENT_TREE` 需要 `FLAG_GRANT_PREFIX_URI_PERMISSION`**：
+   不加这个 flag，初始位置不被采纳（一加 ColorOS 实测）。
+
+**取消必须不报成功**：用户在选文件夹界面点取消时什么都没写，
+`saveJSON` 会返回 `canceled: true`。之前 `save-as-dialog` 没判断这个标志，
+照样弹「已保存」——用户以为存住了，实际数据还在内存里。
+
+**「首次保存」也要弹改名框**：系统选文件夹界面改不了文件名，
+不在这一步问就没机会了。判断依据只能用 `appState.fileHandle`
+（当前画布是否关联到具体文件），**不能用「记住过保存位置」**——
+那是全局记忆、跨画布共享，新建的画布会被误判成「已保存过」而跳过改名。
+
 ### 决策：加「新建画布」，而不是只靠「清除画布」
 
 **用户报的隐患**（真实存在，已确认）：

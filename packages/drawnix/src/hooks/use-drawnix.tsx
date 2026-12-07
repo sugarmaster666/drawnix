@@ -87,6 +87,16 @@ export type DrawnixState = {
   openNewConfirm: boolean;
   /** 「另存为」文件名确认框（仅 Capacitor 宿主使用，见 components/save-as-dialog） */
   openSaveAs: boolean;
+  /**
+   * 文件名确认框的模式。
+   *
+   * - `'saveAs'`：另存为
+   * - `'firstSave'`：从没保存过的画布点「保存到本文件」——同样先让用户改名，
+   *   默认填根节点文字（用户明确要求的行为）
+   *
+   * 两者共用同一个对话框，只是提示语不同。
+   */
+  openSaveAsMode: 'saveAs' | 'firstSave' | null;
   copyTransparent: boolean;
   exportTransparent: boolean;
   linkState?: LinkState | null;

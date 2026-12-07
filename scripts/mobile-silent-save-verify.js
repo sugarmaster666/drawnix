@@ -62,32 +62,21 @@ const readBundleSource = () => {
     log(source.includes('saf-uri'), '存在 SAF URI 句柄类型（保存可写回原文件）');
 
     /*
-     * 存文件必须用一个 **Android 不认识的** MIME。
+     * 保存已改为「选文件夹」模式（`ACTION_OPEN_DOCUMENT_TREE`），
+     * 文件名由 `writeFileInDirectory` 自己指定，不再经过
+     * `ACTION_CREATE_DOCUMENT` 的 MIME 推导，所以后缀一定正确。
      *
-     * `ACTION_CREATE_DOCUMENT` 用 MimeTypeMap 查扩展名：
-     * 查得到就覆盖 EXTRA_TITLE 里的文件名，查不到才原样保留。
-     *
-     *   application/vnd.drawnix+json  →  xxx.drawnix.json
-     *   application/octet-stream      →  xxx.bin          ← 都踩过
-     *   application/x-drawnix         →  xxx.drawnix  ✓
-     *
-     * 所以这条断言检查的是「既不是 +json，也不是 octet-stream」。
+     * 这里守住的是：**不能再退回**用创建文档那套（它会按 MIME 改后缀，
+     * `.json` / `.bin` 都踩过），也不能用 octet-stream 这类
+     * 系统认识的类型。
      */
-    const safCall = /pickSaveFile\(\{[^}]*\}/s.exec(source)?.[0] ?? '';
     log(
-      !/vnd\.drawnix\+json/.test(safCall),
-      '传给 SAF 存文件的 MIME 不是 +json（否则后缀变 .json）',
-      safCall ? safCall.slice(0, 80) : '(未找到调用)'
+      source.includes('pickSaveDirectory'),
+      '保存走「选文件夹」模式（文件名由我们控制，系统不会改后缀）'
     );
     log(
-      !/octet-stream/.test(safCall),
-      '传给 SAF 存文件的 MIME 不是 octet-stream（否则后缀变 .bin）',
-      safCall ? safCall.slice(0, 80) : '(未找到调用)'
-    );
-    log(
-      /application\/x-drawnix/.test(safCall),
-      '存文件用的是系统不认识的 application/x-drawnix（保留 .drawnix 后缀）',
-      safCall ? safCall.slice(0, 80) : '(未找到调用)'
+      source.includes('writeFileInDirectory'),
+      '在文件夹里按指定文件名写入（不经过 MIME 推导）'
     );
 
     /*
@@ -145,12 +134,21 @@ const readBundleSource = () => {
 
   const afterSave = await page.evaluate(() => ({
     appDialogs: document.querySelectorAll('.save-as-dialog').length,
+    dialogTitle: document.querySelector('.save-as-dialog__title')?.textContent ?? '',
+    hasHint: !!document.querySelector('.save-as-dialog__hint'),
   }));
+  /*
+   * 首次保存**应该**弹应用内改名框（用户明确要求）。
+   *
+   * 因为系统「选文件夹」界面里改不了文件名，不在这一步问就没机会了。
+   * 默认名用根节点文字。
+   */
   log(
-    afterSave.appDialogs === 0,
-    '保存不弹应用内文件名确认框（位置由系统选择器决定）',
-    `${afterSave.appDialogs} 个`
+    afterSave.appDialogs === 1,
+    '首次保存弹应用内改名框（系统选文件夹界面改不了名字）',
+    `${afterSave.appDialogs} 个，标题「${afterSave.dialogTitle}」`
   );
+  log(afterSave.hasHint, '改名框带说明文字（告知之后还要选位置）');
 
   await page.screenshot({ path: `${OUT}/save-silent.png` });
 

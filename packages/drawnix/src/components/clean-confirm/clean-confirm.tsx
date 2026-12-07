@@ -3,6 +3,7 @@ import { useDrawnix } from '../../hooks/use-drawnix';
 import './clean-confirm.scss';
 import { useBoard } from '@plait-board/react-board';
 import { useI18n } from '../../i18n';
+import { clearCurrentFileAssociation } from '../../platform/native-files';
 
 /**
  * 清空 / 新建 的确认框。
@@ -56,7 +57,18 @@ export const CleanConfirm = ({ container }: { container: HTMLElement | null }) =
             onClick={() => {
               board.deleteFragment(board.children);
               if (isNewBoard) {
-                // 关键：解除与原文件的关联，之后保存会另存为新文件
+                /*
+                 * 关键：解除与「当前文件」的关联，之后保存会存成新文件。
+                 *
+                 * 必须**同时**做两件事，缺一不可：
+                 *   1. 清 appState.fileHandle（浏览器/Electron 靠它判断有没有原文件）
+                 *   2. 清平台层记住的**文件 URI**（Android 把位置存在 localStorage，
+                 *      只看 fileHandle 看不见，不清就会继续覆写上一个文件）
+                 *
+                 * 但**保留保存文件夹**：用户明确要求「新建后再保存，
+                 * 默认位置应该还是上一次用过的文件夹」，所以这里只清文件、不清目录。
+                 */
+                clearCurrentFileAssociation();
                 setAppState({
                   ...appState,
                   openCleanConfirm: false,

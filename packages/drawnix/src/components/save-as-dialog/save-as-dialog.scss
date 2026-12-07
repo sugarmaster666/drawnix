@@ -19,6 +19,14 @@
         margin: 0 0 6px;
     }
 
+    /** 首次保存时的说明：告诉用户接下来还要选保存位置 */
+    &__hint {
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--color-gray-60, #7a7a7a);
+        margin: -8px 0 14px;
+    }
+
     &__input-row {
         display: flex;
         align-items: center;

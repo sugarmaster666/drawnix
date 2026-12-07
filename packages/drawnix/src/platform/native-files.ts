@@ -39,6 +39,20 @@ export type SafSaveResult = {
   fileName: string;
   /** true 表示用户取消了选择 */
   canceled: boolean;
+  /**
+   * 写成功的文件 URI。
+   *
+   * 必须回传：上层要把它做成 SAF 句柄（`{__drawnixHandle:'saf-uri'}`），
+   * 否则下一次「保存」认不出「已经关联了文件」，会重新弹选择器。
+   */
+  uri?: string;
+  /**
+   * 同名文件已存在、且没有覆盖。
+   *
+   * 此时**什么都没写**，上层应询问用户是否覆盖。
+   * 这样既不会静默覆盖用户数据，也不会让系统偷偷加 `_1`。
+   */
+  exists?: boolean;
 };
 
 const readSavedUri = () => {
@@ -46,15 +60,6 @@ const readSavedUri = () => {
     return window.localStorage.getItem(SAF_URI_KEY);
   } catch {
     return null;
-  }
-};
-
-const rememberUri = (uri: string, name: string) => {
-  try {
-    window.localStorage.setItem(SAF_URI_KEY, uri);
-    window.localStorage.setItem(SAF_NAME_KEY, name);
-  } catch {
-    // localStorage 不可用不影响本次保存
   }
 };
 
@@ -67,14 +72,96 @@ const forgetUri = () => {
   }
 };
 
-/** 用户手动「另存为」时清掉记忆，下次保存会重新问位置 */
-export const clearSavedSaveLocation = () => forgetUri();
+/**
+ * 清掉记住的保存位置（文件 URI + 保存文件夹）。
+ *
+ * 「新建画布」必须调用：只清 `appState.fileHandle` 是不够的，
+ * 平台层把位置记在 localStorage 里，不清就会继续覆写上一个文件。
+ */
+/**
+ * 清掉「当前文件」的关联，但**保留保存文件夹**。
+ *
+ * 「新建画布」要调它：新建后不该继续覆写上一个文件，
+ * 但下次保存仍然应该默认落到上次用过的文件夹 —— 这是用户的明确要求
+ * （「再新建一个画布再保存，默认位置应该还是上一次的」）。
+ *
+ * 两件事必须分开：
+ * - `forgetUri()`     → 忘掉具体是哪个文件（否则会覆盖它）
+ * - 保留 `SAVED_DIR`  → 记住文件夹（省得每次重新翻目录）
+ */
+export const clearCurrentFileAssociation = () => {
+  forgetUri();
+};
 
-/** 当前是否已经记住过保存位置（UI 可据此决定文案） */
+/**
+ * 彻底清掉所有保存位置记忆（文件 + 文件夹）。
+ *
+ * 仅在「用户主动换位置」这类场景用；「新建画布」**不要**用这个，
+ * 否则每次新建都要重新选文件夹。
+ */
+export const clearSavedSaveLocation = () => {
+  forgetUri();
+  forgetDirectory();
+};
+
+/**
+ * 当前画布是否已经关联到一个**具体文件**。
+ *
+ * 注意只查「文件」不查「文件夹」：
+ * - 有关联文件 → 保存时直接覆写它，不该再问名字
+ * - 只记住文件夹 → 这是**新建的画布**，用户还没给它起过名字，
+ *   应该弹改名窗口（文件名默认用根节点文字）
+ *
+ * 这两件事混淆过一次：`|| readSavedDirectory()` 会让新建的画布
+ * 跳过改名窗口、直接用根节点文字静默存下去，用户没法改名字。
+ */
 export const hasSavedSaveLocation = () => !!readSavedUri();
 
 /** 上次打开/保存过的位置，用于让 SAF 选择器停在同一目录 */
 const LAST_LOCATION_KEY = 'drawnix_saf_last_location';
+
+/**
+ * 记住的**保存文件夹**（不是单个文件）。
+ *
+ * 选文件夹模式的核心：文件名由我们决定，在文件夹里自由创建或覆盖，
+ * 不需要每次让用户去和系统的「创建文档」对话框较劲。
+ */
+const SAVED_DIR_KEY = 'drawnix_saf_save_dir';
+
+const rememberDirectory = (uri: string) => {
+  /*
+   * 只接受 tree URI（`.../tree/...`）。
+   *
+   * 这是「选文件夹」返回的格式，也是 `ACTION_OPEN_DOCUMENT_TREE` 唯一
+   * 认的初始位置格式。若把别的 URI 存进来（旧版本可能存过文件 URI），
+   * 下次选择器定位不到、会从根目录开始。
+   */
+  if (!uri.includes('/tree/')) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(SAVED_DIR_KEY, uri);
+  } catch {
+    // localStorage 不可用时退化为每次都问，不影响功能
+  }
+};
+
+const readSavedDirectory = () => {
+  try {
+    return window.localStorage.getItem(SAVED_DIR_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/** 清掉记住的保存文件夹（权限失效或「新建画布」时用） */
+const forgetDirectory = () => {
+  try {
+    window.localStorage.removeItem(SAVED_DIR_KEY);
+  } catch {
+    // ignore
+  }
+};
 
 const readLastLocation = () => {
   try {
@@ -159,88 +246,94 @@ export const saveFileSaf = async (
     return { pickedNewLocation: true, fileName: baseName, canceled: false };
   }
 
-  const existingUri = readSavedUri();
+  /*
+   * ⚠️ 这里**不能**加「记住过文件夹就直接静默写」的快速路径。
+   *
+   * 曾经加过，结果是：新建的画布第一次保存时，跳过选择位置界面、
+   * 直接用根节点文字写进上次那个文件夹，用户既改不了名字也换不了位置。
+   *
+   * 调用关系决定了这里只会在「当前画布还没关联到具体文件」时进来：
+   * - 已关联文件（打开过、或保存过一次）→ 上层走 `writeToSafHandle` 直接覆写，
+   *   根本到不了这里，所以「同一画布再次保存」仍然是零 UI。
+   * - 没关联文件（新建画布、或刚改过名）→ 到这里，**应该让用户确认位置**。
+   *
+   * 记住的文件夹只用来做选择器的初始位置（`initialUri`），不代替用户决定。
+   */
+  const lastDir = readSavedDirectory();
 
-  if (existingUri) {
-    const usable = await DrawnixSaf.canWrite({ uri: existingUri }).catch(() => ({ ok: false }));
-    if (usable.ok) {
-      /*
-       * 覆写前先把文件名校正一次。
-       *
-       * 一旦记住过 URI，「保存」就直接写它、不会再弹选择器，
-       * 于是走不到「创建后改名」那段逻辑。如果这个 URI 是旧版本存坏的名字
-       * （`.bin` / `.drawnix.json`），每次保存都在继续用错误名字。
-       *
-       * 名字已经对时原生侧不会做任何事，所以这个调用没有额外开销。
-       */
-      let targetUri = existingUri;
-      try {
-        const ensured = await DrawnixSaf.ensureFileName({
-          uri: existingUri,
-          fileName: `${baseName}.drawnix`,
-        });
-        if (ensured.uri) {
-          targetUri = ensured.uri;
-          if (ensured.uri !== existingUri) {
-            // rename 后 URI 变了，记忆也要跟着更新，否则下次覆写旧 URI 会失败
-            rememberUri(ensured.uri, ensured.name ?? baseName);
-          }
-        }
-      } catch {
-        // 校正失败不影响覆写，保持原 URI
-      }
-
-      try {
-        const written = await DrawnixSaf.writeToUri({ uri: targetUri, data });
-        return {
-          pickedNewLocation: false,
-          fileName: written.name ?? baseName,
-          canceled: false,
-        };
-      } catch {
-        // 写失败（权限真的没了）→ 退回重新选位置
-        forgetUri();
-      }
-    } else {
-      forgetUri();
-    }
-  }
-
-  // 首次，或旧位置已失效：让用户选。选择器停在上次用过的目录。
-  const picked = await DrawnixSaf.pickSaveFile({
-    fileName: baseName,
+  // 让用户选一个**文件夹**作为保存位置；默认停在用过的那个，想换随时能换。
+  /*
+   * 为什么选文件夹而不是文件（三种系统对话框都试过，这是唯一能同时满足的）：
+   *
+   * | 用户诉求                    | 创建文档 | 打开文档 | 选文件夹 |
+   * | ---                         | ---      | ---      | ---      |
+   * | 能新建文件                  | ✓        | ✗        | ✓        |
+   * | 能看到已有文件（不撞名）    | ✗        | ✓        | ✓        |
+   * | 重名可覆盖、不偷偷加 _1     | ✗        | ✓        | ✓        |
+   *
+   * 选完文件夹后文件名完全由我们控制，重名时在应用内询问用户，
+   * 不再依赖各 ROM 的 DocumentsUI 行为（一加 ColorOS 的「打开文档」就没有新建入口）。
+   */
+  const pickedDir = await DrawnixSaf.pickSaveDirectory({
     /*
-     * ⚠️ 必须传一个 **Android 不认识的** MIME 类型。
+     * 默认停在上次用过的文件夹。
      *
-     * `ACTION_CREATE_DOCUMENT` 会按 MIME 推导扩展名，把 `EXTRA_TITLE` 里的
-     * 文件名改掉。实测各 MIME 的表现：
-     *
-     * | 传的 MIME                        | 存出来的后缀      |
-     * | ---                              | ---                |
-     * | application/vnd.drawnix+json     | .drawnix.json      |
-     * | application/octet-stream         | **.bin**           |
-     * | application/x-drawnix（没人认识）| **保持 .drawnix**  |
-     *
-     * 原因：系统用 `MimeTypeMap.getExtensionFromMimeType()` 查扩展名，
-     * 查得到就改（json / bin），**查不到就原样保留 `EXTRA_TITLE`**。
-     * 所以「未知类型」反而是这里唯一正确的选择。
-     *
-     * 打开文件用的是通配类型，与这里的存文件类型无关，不影响复用。
+     * 优先用 `lastDir`（明确的文件夹 tree URI）：`LAST_LOCATION` 可能记的是
+     * 某个**文件**的 URI（早期版本留下的），拿它当文件夹初始位置会让
+     * 选择器定位失败、退回默认目录。
      */
-    mimeType: 'application/x-drawnix',
-    initialUri: readLastLocation(),
+    initialUri: lastDir ?? readLastLocation(),
   });
-  if (picked.canceled || !picked.uri) {
+  if (pickedDir.canceled || !pickedDir.uri) {
     return { pickedNewLocation: true, fileName: baseName, canceled: true };
   }
-  rememberUri(picked.uri, picked.name ?? baseName);
-  rememberLastLocation(picked.uri);
+  rememberDirectory(pickedDir.uri);
+  /*
+   * 不再把文件夹 URI 写进 LAST_LOCATION。
+   *
+   * 那个键是「打开文件」用的，存的是**文件** URI；
+   * 而这里是**文件夹 tree URI**，两者语义不同、格式也不同
+   * （`isTreeUri()` 能区分）。混用会让打开文件时的初始位置失效。
+   * 保存文件夹自己用 `SAVED_DIR_KEY` 就够了。
+   */
 
-  // 选完立刻写入内容（用户期待点「保存」后文件就已经存在）
-  await DrawnixSaf.writeToUri({ uri: picked.uri, data });
+  const written = await writeIntoDirectory(pickedDir, baseName, data, false);
+  if (written.canceled) {
+    return { pickedNewLocation: true, fileName: baseName, canceled: true };
+  }
   return {
     pickedNewLocation: true,
-    fileName: picked.name ?? baseName,
+    fileName: written.fileName,
+    canceled: false,
+    uri: written.uri,
+  };
+};
+
+/**
+ * 在文件夹里写文件；重名时**不覆盖**，返回 `exists: true` 让上层询问用户。
+ *
+ * 覆盖是用户的决定，不该由系统偷偷加 `_1` 或静默替换。
+ */
+const writeIntoDirectory = async (
+  dir: { uri?: string },
+  baseName: string,
+  data: string,
+  overwrite: boolean
+): Promise<{ uri: string; fileName: string; canceled: boolean; exists?: boolean }> => {
+  const fileName = `${baseName}.drawnix`;
+  const result = await DrawnixSaf.writeFileInDirectory({
+    treeUri: dir.uri!,
+    fileName,
+    data,
+    overwrite,
+  });
+  if (result.exists) {
+    // 同名文件已存在且调用方没要求覆盖：交给上层询问
+    return { uri: '', fileName, canceled: false, exists: true };
+  }
+  return {
+    uri: result.uri ?? '',
+    fileName: result.name ?? fileName,
     canceled: false,
   };
 };

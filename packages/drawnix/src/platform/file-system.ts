@@ -206,7 +206,7 @@ export const fileSave = async (
   }
 
   if (host === 'capacitor') {
-    const { saveFileSaf, saveFileToDevice, writeToSafHandle } = await import('./native-files');
+    const { saveFileSaf, writeToSafHandle } = await import('./native-files');
 
     // 「打开过一个文件」的情况：句柄里带着 content:// URI，直接覆写它。
     // 这是「打开文件 → 保存」应该零弹窗的关键路径。
@@ -215,17 +215,46 @@ export const fileSave = async (
       return { handle: opts.fileHandle, canceled: false };
     }
 
+    /*
+     * 把保存结果做成真正的 SAF 句柄。
+     *
+     * 必须带 `__drawnixHandle: 'saf-uri'` 标记，否则 `isSafUriHandle()`
+     * 认不出来，下一次「保存」会以为没有关联文件、重新弹选择器
+     * （用户报的「保存一次后再保存没静默」就是这个原因）。
+     */
+    const toHandle = (
+      result: { canceled: boolean; uri?: string; fileName: string }
+    ): FileSystemHandle | null =>
+      result.canceled || !result.uri
+        ? null
+        : {
+            __drawnixHandle: 'saf-uri',
+            uri: result.uri,
+            fileName: result.fileName,
+          };
+
     if (opts.silent) {
       // 「保存」：首次让用户选位置，之后静默覆写同一文件
       const result = await saveFileSaf(resolvedBlob, fileName, mimeType);
       // 取消时把「取消」语义传出去，让上层不要弹「已保存」
-      return result.canceled
-        ? { handle: null, canceled: true }
-        : { handle: result as unknown as FileSystemHandle, canceled: false };
+      return { handle: toHandle(result), canceled: result.canceled };
     }
-    // 「另存为 / 导出」：交给系统面板，用户自己挑位置
-    await saveFileToDevice(resolvedBlob, fileName, mimeType);
-    return { handle: null, canceled: false };
+    /*
+     * 「另存为」在安卓上也走 SAF（选文件夹），而不是分享面板。
+     *
+     * 原因（用户的明确要求）：分享面板**不返回文件最终存到哪**，
+     * 于是「另存为」之后无法记住位置，下次「保存」又得重新找目录。
+     * SAF 能拿到新的 content:// URI，选完就记住，后续保存直接覆写。
+     *
+     * 另存为与保存共用同一个入口是安全的：两者进来时都还没有「关联文件」
+     * （另存为传 fileHandle=null，首次保存也是 null），
+     * 所以都会让用户确认位置；而「同一画布再次保存」走上面的
+     * `isSafUriHandle` 分支直接覆写，不会弹任何界面。
+     *
+     * 代价：不能借分享面板发到微信/邮箱；需要分享时可在文件管理器里操作。
+     */
+    const result = await saveFileSaf(resolvedBlob, fileName, mimeType);
+    return { handle: toHandle(result), canceled: result.canceled };
   }
 
   // 浏览器

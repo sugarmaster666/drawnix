@@ -135,6 +135,8 @@ const arTranslations: Translations = {
   'cleanConfirm.ok': 'موافق',
 
   // Save-as dialog
+  'saveAs.firstSaveTitle': 'حفظ في ملف',
+  'saveAs.firstSaveHint': 'أدخل اسم الملف ثم اختر مكان الحفظ',
   'saveAs.title': 'حفظ باسم',
   'saveAs.fileName': 'اسم الملف',
   'saveAs.fileNamePlaceholder': 'أدخل اسم الملف',

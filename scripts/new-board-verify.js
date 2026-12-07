@@ -183,6 +183,44 @@ const createContent = async (page) => {
   log(afterCount === 0, '确认后画布已清空', `${afterCount} 个元素`);
 
   // ---------- 6. 核心：新建后保存必须要求新位置（关联已被解除） ----------
+  /*
+   * 直接检查平台层的「记住的保存位置」是否被清掉。
+   *
+   * 这是 Android 特有的状态：SAF 的 URI 存在 localStorage 里，
+   * **只看 appState.fileHandle 是看不见的**。
+   * 曾经只清了 fileHandle，结果安卓上「新建 → 保存」静默写进上一个文件，
+   * 用户以为新建了，实际把原文件覆盖了。
+   *
+   * 浏览器路径不会写这个键，所以先人为塞一个假 URI 再新建，
+   * 才能验证「新建确实会清它」——否则这条断言恒真、抓不到回归。
+   */
+  const fakeUri = 'content://com.android.providers.media.documents/document/document%3A999';
+  await page.evaluate((uri) => {
+    window.localStorage.setItem('drawnix_saf_save_uri', uri);
+    window.localStorage.setItem('drawnix_saf_save_name', 'fake.drawnix');
+  }, fakeUri);
+
+  // 再走一次「有内容 → 新建」
+  await createContent(page);
+  await openAppMenu(page);
+  await page.getByTestId('new-board-button').click({ force: true });
+  await page.waitForTimeout(600);
+  await page.getByTestId('new-board-confirm-ok').click({ force: true });
+  await page.waitForTimeout(700);
+
+  const savedUriAfterNew = await page.evaluate(() => {
+    try {
+      return window.localStorage.getItem('drawnix_saf_save_uri');
+    } catch {
+      return null;
+    }
+  });
+  log(
+    savedUriAfterNew === null,
+    '新建后已清掉平台层记住的保存位置（否则安卓会继续覆写上一个文件）',
+    savedUriAfterNew === null ? '已清空' : `仍残留 ${savedUriAfterNew}`
+  );
+
   await openAppMenu(page);
   await page.getByTestId('save-button').click({ force: true });
   await page.waitForTimeout(1200);

@@ -141,6 +141,8 @@ export interface Translations {
   'cleanConfirm.ok': string;
 
   // Save-as dialog
+  'saveAs.firstSaveTitle': string;
+  'saveAs.firstSaveHint': string;
   'saveAs.title': string;
   'saveAs.fileName': string;
   'saveAs.fileNamePlaceholder': string;

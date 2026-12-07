@@ -134,6 +134,8 @@ const enTranslations: Translations = {
   'cleanConfirm.ok': 'OK',
 
   // Save-as dialog
+  'saveAs.firstSaveTitle': 'Save to File',
+  'saveAs.firstSaveHint': 'Enter a file name, then choose where to save',
   'saveAs.title': 'Save as',
   'saveAs.fileName': 'File name',
   'saveAs.fileNamePlaceholder': 'Enter a file name',
