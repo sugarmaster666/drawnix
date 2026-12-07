@@ -62,13 +62,32 @@ const readBundleSource = () => {
     log(source.includes('saf-uri'), '存在 SAF URI 句柄类型（保存可写回原文件）');
 
     /*
+     * 存文件的 MIME 必须是通用二进制，不能是 `application/vnd.drawnix+json`。
+     *
+     * Android 的 SAF 会按 MIME 推导扩展名，`+json` 会让文件名变成
+     * `xxx.drawnix.json`（部分 ROM 显示成 `drawnix+json`）。
+     * 这条曾经真的出过问题，固化成断言防止改回去。
+     *
+     * 注意：`application/vnd.drawnix+json` 这个**常量本身**是对的
+     * （用作 Blob 的 type，标识文件格式），不能断言它不存在。
+     * 要断言的是「传给 SAF 保存的那个 mimeType 参数」不是它。
+     */
+    const safCall = /pickSaveFile\(\{[^}]*\}/s.exec(source)?.[0] ?? '';
+    log(
+      !/vnd\.drawnix\+json/.test(safCall),
+      '传给 SAF 存文件的 mimeType 不含 +json（否则后缀会变成 .json）',
+      safCall ? safCall.slice(0, 80) : '(未找到调用)'
+    );
+    log(
+      source.includes('application/octet-stream'),
+      '存文件使用 application/octet-stream（不会推导出多余后缀）'
+    );
+
+    /*
      * 打开/保存的选择器要停在上次用过的目录，用户不用每次重新翻。
      * 这条是体验项，回归时容易在重构中丢掉。
      */
-    log(
-      source.includes('drawnix_saf_last_location'),
-      '记住上次的目录位置（选择器停在那）'
-    );
+    log(source.includes('drawnix_saf_last_location'), '记住上次的目录位置（选择器停在那）');
 
     // 分享面板仍然保留给「另存为」
     log(source.includes('dialogTitle'), '「另存为」仍走系统分享面板（代码仍在）');

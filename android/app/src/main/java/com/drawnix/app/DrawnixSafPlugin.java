@@ -30,7 +30,15 @@ import java.io.OutputStream;
 @CapacitorPlugin(name = "DrawnixSaf")
 public class DrawnixSafPlugin extends Plugin {
 
-    private static final String JSON_MIME = "application/octet-stream";
+    /**
+     * 存文件一律用通用二进制类型。
+     *
+     * 不能传 `application/vnd.drawnix+json`：SAF 会按 MIME **推导扩展名**，
+     * `+json` 会让用户看到 `xxx.drawnix.json`（部分 ROM 干脆显示成
+     * `drawnix+json`）。`application/octet-stream` 不会触发扩展名推导，
+     * `EXTRA_TITLE` 里给的文件名才作数。
+     */
+    private static final String BINARY_MIME = "application/octet-stream";
 
     /**
      * 让用户打开一个已有文件（系统「打开文件」对话框）。
@@ -155,7 +163,7 @@ public class DrawnixSafPlugin extends Plugin {
     @PluginMethod
     public void pickSaveFile(PluginCall call) {
         String fileName = call.getString("fileName", "drawnix.drawnix");
-        String mimeType = call.getString("mimeType", JSON_MIME);
+        String mimeType = call.getString("mimeType", BINARY_MIME);
 
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);

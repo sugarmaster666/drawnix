@@ -132,10 +132,7 @@ export const openDrawnixFile = async (): Promise<{
 };
 
 /** 对已打开的 SAF 文件句柄静默覆写（「保存」用） */
-export const writeToSafHandle = async (
-  handle: { uri: string },
-  blob: Blob
-) => {
+export const writeToSafHandle = async (handle: { uri: string }, blob: Blob) => {
   const data = await blobToBase64(blob);
   return DrawnixSaf.writeToUri({ uri: handle.uri, data });
 };
@@ -150,7 +147,7 @@ export const writeToSafHandle = async (
 export const saveFileSaf = async (
   blob: Blob,
   fileName: string,
-  mimeType?: string
+  _mimeType?: string
 ): Promise<SafSaveResult> => {
   const baseName = sanitizeFileName(fileName);
   const data = await blobToBase64(blob);
@@ -158,7 +155,7 @@ export const saveFileSaf = async (
   // 浏览器里没有原生插件（`DrawnixSaf` 只能在 Android 上实现）。
   // 这种情况退回分享面板，保证 web 预览不会因为缺插件而报错。
   if (getPlatform() !== 'android') {
-    await saveFileToDevice(blob, baseName, mimeType);
+    await saveFileToDevice(blob, baseName);
     return { pickedNewLocation: true, fileName: baseName, canceled: false };
   }
 
@@ -186,7 +183,15 @@ export const saveFileSaf = async (
   // 首次，或旧位置已失效：让用户选。选择器停在上次用过的目录。
   const picked = await DrawnixSaf.pickSaveFile({
     fileName: baseName,
-    mimeType: mimeType || 'application/octet-stream',
+    /*
+     * ⚠️ 存文件必须用 `application/octet-stream`，不能传 `application/vnd.drawnix+json`。
+     *
+     * Android 的 SAF 会按 MIME 类型**推导扩展名**，而 `+json` 会被识别成 `.json`，
+     * 于是用户看到文件名变成 `xxx.drawnix.json`（甚至被某些 ROM 显示成
+     * `drawnix+json`）。`application/octet-stream` 是通用二进制类型，
+     * 系统不会据此改扩展名，`EXTRA_TITLE` 里给的名字才作数。
+     */
+    mimeType: 'application/octet-stream',
     initialUri: readLastLocation(),
   });
   if (picked.canceled || !picked.uri) {

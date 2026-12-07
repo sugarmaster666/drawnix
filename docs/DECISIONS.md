@@ -318,6 +318,26 @@ board.options.hideScrollbar = true
 `title/url/text`，**无法指定落盘后的文件名**，文件名必须在写缓存目录时就定死。
 所以只能在我们自己的对话框里改名。
 
+### 决策：Android 存文件的 MIME 必须用 octet-stream
+
+**现象**：保存后的文件名后缀变成 `drawnix+json`（或 `.drawnix.json`）。
+
+**根因**：`MIME_TYPES.drawnix = 'application/vnd.drawnix+json'`，
+这个字符串作为 Blob 的 type 是对的，但**不能传给 SAF 的 `intent.setType()`**。
+Android 的 `ACTION_CREATE_DOCUMENT` 会按 MIME **推导扩展名**，
+`+json` 后缀被识别成 JSON，于是把 `EXTRA_TITLE` 里给的名字改掉了。
+
+**修法**：存文件时固定传 `application/octet-stream`（通用二进制），
+系统不会据此改扩展名，`文件名.drawnix` 才作数。
+常量本身保留原值——它标识文件格式，用于 Blob type，与 SAF 无关。
+
+JS 侧（`native-files.ts`）和原生侧（`BINARY_MIME` 默认值）都改，双保险。
+
+**验证**：`mobile-silent-save-verify.js` 新增两条断言，
+其中一条正则检查 `pickSaveFile({...})` 实参里不含 `vnd.drawnix+json`
+（不能笼统断言整个产物里没有这个串——常量本身就该在）。
+改回 `+json` 会让它立刻变红并打印出错误的实参（已反向验证）。
+
 ### 决策：加「新建画布」，而不是只靠「清除画布」
 
 **用户报的隐患**（真实存在，已确认）：
