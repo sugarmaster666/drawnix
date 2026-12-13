@@ -155,6 +155,19 @@ const createContent = async (page) => {
     `选择器调用 ${callsAfterFirstSave} → ${callsAfterSecondSave}`
   );
 
+  /*
+   * 句柄必须被真正记住，否则「再次保存」会重新走首存流程。
+   *
+   * 安卓上这条尤其关键：`saveWithFeedback` 若把 silent 算成 false
+   * （曾经写成 `!fileHandle && isCapacitor()`），有句柄时反而走
+   * 「另存为」分支、每次都弹选文件夹界面。
+   */
+  const handleStored = await page.evaluate(() => {
+    const board = window.__PLAIT_BOARD_FOR_TEST__;
+    return !!board?.appState?.fileHandle;
+  });
+  log(handleStored, '保存后句柄已记住（下次保存才能静默覆写）');
+
   // ---------- 4. 有内容时新建：弹确认框，且文案是「新建」不是「清除」 ----------
   await openAppMenu(page);
   await page.getByTestId('new-board-button').click({ force: true });

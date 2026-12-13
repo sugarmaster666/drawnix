@@ -343,6 +343,35 @@ board.options.hideScrollbar = true
 **真机验证**（Pixel 7 / Android 15）：文件名 `中心主题_1.drawnix`，
 后缀正确，且 URI 已被记住（下次保存静默覆写）。
 
+### 决策：`silent` 与「有没有句柄」是两件事
+
+`saveWithFeedback` 里曾经写成 `saveJSON(board, fileHandle, undefined, !fileHandle && isCapacitor())`：
+**有句柄时 `silent=false`**，于是走「另存为」分支、每次都弹选文件夹界面。
+用户报的「同一文件再点保存还是弹框」就是这个。
+
+正确理解：
+
+| 情况 | 该不该弹界面 | `silent` |
+| --- | --- | --- |
+| 有句柄（已关联文件） | 否，直接覆写 | `true` |
+| 无句柄（首次保存 / 新建后） | 是，但要先弹改名框再选位置 | `true`（位置选择由 `saveFileSaf` 内部处理） |
+
+也就是说在安卓上 `silent` 恒为 `true`——「让用户选位置」这件事
+由 `saveFileSaf` 内部决定，不需要靠 `silent` 来表达。
+
+### 决策：文件名扩展名只能拼一次
+
+调用链上有两处会加 `.drawnix`：
+
+1. `file-system.ts`：`fileName = \`${opts.name}.${opts.extension}\``
+2. `native-files.ts` 的 `writeIntoDirectory`：`fileName = \`${baseName}.drawnix\``
+
+两处都拼就成了 `xxx.drawnix.drawnix`（真实踩过）。
+
+修法：`writeIntoDirectory` 写入前先剥掉已有的扩展名
+（`baseName.replace(/\.drawnix$/i, '')`），两种来源都归一化后再拼。
+这样调用方传「基名」还是「带扩展名的完整名」都不会出错。
+
 ### 决策：Android 保存改为「选文件夹」模式
 
 **演进过程**（三种系统对话框都试过，这是唯一能同时满足的）：

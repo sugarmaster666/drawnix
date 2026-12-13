@@ -67,8 +67,20 @@ export const notifySaveFailure = (board: PlaitBoard, error?: unknown) => {
 export const saveWithFeedback = async (board: PlaitBoard, updateAppState: UpdateAppState) => {
   const fileHandle = (board as DrawnixBoard).appState?.fileHandle ?? null;
   try {
-    // Android 无句柄时必须走 SAF（silent），否则会跳系统分享面板
-    const result = await saveJSON(board, fileHandle, undefined, !fileHandle && isCapacitor());
+    /*
+     * `silent` 的含义是「不要弹系统界面」，与「有没有句柄」是两件事。
+     *
+     * 安卓上的三种情况：
+     *   1. 有句柄（已关联文件）→ 直接覆写，**必须静默**
+     *   2. 无句柄（首次保存 / 新建后）→ 需要让用户选位置，但那是
+     *      「首次保存」的流程，由 SaveToFile 先弹改名框再进来，
+     *      到这里仍然要静默交给 SAF（否则会跳分享面板）
+     *
+     * 曾经写成 `!fileHandle && isCapacitor()`：有句柄时 silent=false，
+     * 于是走「另存为」分支、每次都弹选文件夹界面 ——
+     * 用户报的「同一文件再点保存还是弹框」就是这个。
+     */
+    const result = await saveJSON(board, fileHandle, undefined, isCapacitor());
     applySaveResult(board, result, updateAppState);
     return result;
   } catch (error) {

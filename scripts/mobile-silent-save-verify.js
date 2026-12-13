@@ -80,6 +80,21 @@ const readBundleSource = () => {
     );
 
     /*
+     * 文件名不能重复追加扩展名。
+     *
+     * 调用链上已经拼过一次了：`file-system.ts` 里
+     * `fileName = \`${opts.name}.${opts.extension}\``，
+     * 若 `writeIntoDirectory` 再无脑拼一次，用户会看到
+     * `xxx.drawnix.drawnix`（真实踩过）。
+     *
+     * 断言守的是「写入前先剥掉已有扩展名」这一步还在。
+     */
+    log(
+      /replace\(\/\\\.drawnix\$\/i/.test(source),
+      '写入前剥掉已有的 .drawnix 扩展名（避免 .drawnix.drawnix）'
+    );
+
+    /*
      * 打开/保存的选择器要停在上次用过的目录，用户不用每次重新翻。
      * 这条是体验项，回归时容易在重构中丢掉。
      */

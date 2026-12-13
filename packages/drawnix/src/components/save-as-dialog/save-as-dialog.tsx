@@ -4,6 +4,7 @@ import { Dialog, DialogContent } from '../dialog/dialog';
 import { useDrawnix } from '../../hooks/use-drawnix';
 import { useI18n } from '../../i18n';
 import { getRootNodeName, sanitizeFileBaseName, saveJSON } from '../../data/json';
+import { isCapacitor } from '../../platform/env';
 import './save-as-dialog.scss';
 
 /**
@@ -54,9 +55,17 @@ export const SaveAsDialog = ({ container }: { container: HTMLElement | null }) =
       openSaveAsMode: null,
     }));
     const baseName = sanitizeFileBaseName(trimmed);
+    /*
+     * 安卓上传 `silent=true`：名字已经在这里问过了，接下来只需要让用户
+     * 确认保存位置，不该再跳分享面板或其它界面。
+     *
+     * 其它宿主保持 `false`：浏览器/桌面本来就有系统级保存对话框，
+     * 由它自己处理位置选择。
+     */
+    const silent = isCapacitor();
     // 两种模式都走 saveJSON，只是提示语不同：
     // 首次保存提示「已保存」，另存为提示「已另存为」。
-    void saveJSON(board, null, baseName).then(({ fileHandle, canceled }) => {
+    void saveJSON(board, null, baseName, silent).then(({ fileHandle, canceled }) => {
       /*
        * ⚠️ 必须先判断 canceled。
        *

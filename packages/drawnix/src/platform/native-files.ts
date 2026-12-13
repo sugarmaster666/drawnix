@@ -320,7 +320,16 @@ const writeIntoDirectory = async (
   data: string,
   overwrite: boolean
 ): Promise<{ uri: string; fileName: string; canceled: boolean; exists?: boolean }> => {
-  const fileName = `${baseName}.drawnix`;
+  /*
+   * 先剥掉可能已有的 `.drawnix` 扩展名再拼，避免出现 `.drawnix.drawnix`。
+   *
+   * 调用方传进来的可能是「基名」也可能是「带扩展名的完整名」：
+   * - `saveJSON` 传的是基名（它自己负责加扩展名）
+   * - 「另存为」的输入框里用户可能手打了 `.drawnix`
+   * 两种都归一化后再拼，文件名才稳定。
+   */
+  const trimmedBase = baseName.replace(/\.drawnix$/i, '');
+  const fileName = `${trimmedBase}.drawnix`;
   const result = await DrawnixSaf.writeFileInDirectory({
     treeUri: dir.uri!,
     fileName,
